@@ -38,6 +38,16 @@ The package is called `harbour-sailwave-radio` since version 1.1 (up to 1.0.1: `
 
 - **OpenRepos**: [Sailwave on OpenRepos](https://openrepos.net/content/tsappl/sailwave)
 
+You can also use [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), which
+installs apps straight from their releases and keeps them up to date. In
+Harpoon, choose "Add app" and scan this code, or enter
+`https://github.com/t-sappl/harbour-sailwave`.
+
+<img src="screenshots/add-to-harpoon.png" alt="QR code to add Sailwave to Harpoon" width="180">
+
+Take updates from one place only, OpenRepos or Harpoon, so the two do not replace
+each other's package.
+
 Planned:
 - **Jolla Store**
 
