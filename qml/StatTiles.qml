@@ -50,6 +50,7 @@ Flow {
                 width: parent.width - 2 * Theme.paddingMedium
                 Label {
                     width: parent.width
+                    textFormat: Text.PlainText
                     text: modelData.value
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeSmall
@@ -57,6 +58,7 @@ Flow {
                 }
                 Label {
                     width: parent.width
+                    textFormat: Text.PlainText
                     text: modelData.label
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeTiny

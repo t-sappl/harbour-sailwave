@@ -53,7 +53,7 @@ Page {
 
             ComboBox {
                 id: tileViewBox
-                label: qsTr("Favorite tiles")
+                label: qsTr("Show tiles")
                 description: qsTr("Large tiles as an extra page left of the start page, e.g. for the car.")
                 menu: ContextMenu {
                     MenuItem { text: qsTr("Off") }

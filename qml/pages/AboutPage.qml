@@ -86,27 +86,42 @@ Page {
                 text: aboutPage.copyright + ". " + qsTr("Free software under the GNU General Public License, version 3 or later.")
             }
 
-            ActionPill {
-                visible: aboutPage.sourceCodeUrl.length > 0
-                kind: "secondary"
+            Flow {
                 x: Theme.horizontalPageMargin
-                text: qsTr("Source code")
-                onClicked: Qt.openUrlExternally(aboutPage.sourceCodeUrl)
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                spacing: Theme.paddingMedium
+
+                ActionPill {
+                    visible: aboutPage.sourceCodeUrl.length > 0
+                    text: qsTr("Source code")
+                    onClicked: Qt.openUrlExternally(aboutPage.sourceCodeUrl)
+                }
+                ActionPill {
+                    visible: aboutPage.privacyPolicyUrl.length > 0
+                    text: qsTr("Privacy policy")
+                    onClicked: Qt.openUrlExternally(aboutPage.privacyPolicyUrl)
+                }
             }
 
-            ActionPill {
-                visible: aboutPage.privacyPolicyUrl.length > 0
-                kind: "secondary"
+            SectionHeader {
+                visible: aboutPage.issuesUrl.length > 0
+                text: qsTr("Report a problem")
+            }
+
+            Label {
                 x: Theme.horizontalPageMargin
-                text: qsTr("Privacy policy")
-                onClicked: Qt.openUrlExternally(aboutPage.privacyPolicyUrl)
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                visible: aboutPage.issuesUrl.length > 0
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryHighlightColor
+                text: qsTr("Problems and ideas are collected on GitHub.")
             }
 
             ActionPill {
                 visible: aboutPage.issuesUrl.length > 0
-                kind: "secondary"
                 x: Theme.horizontalPageMargin
-                text: qsTr("Report a problem")
+                text: qsTr("GitHub issue")
                 onClicked: Qt.openUrlExternally(aboutPage.issuesUrl)
             }
 
@@ -120,8 +135,9 @@ Page {
                 color: Theme.secondaryHighlightColor
                 linkColor: Theme.highlightColor
                 textFormat: Text.StyledText
-                text: qsTr("Station data: the community database %1. Covers and genres: iTunes Search API. Logos: the stations' websites. What is sent to whom can be checked and switched off in the settings under Privacy.")
+                text: qsTr("Station data: the community database %1. Covers and genres: iTunes Search API. Logos: the stations' websites, missing ones from Google. What is sent to whom can be checked and switched off in the settings under Privacy.")
                 .arg("<a href=\"https://www.radio-browser.info\">radio-browser.info</a>")
+                + " " + qsTr("Car screen: Sailwave offers favorites, station history and the current title to Sailplay on this device.")
                 onLinkActivated: Qt.openUrlExternally(link)
             }
 

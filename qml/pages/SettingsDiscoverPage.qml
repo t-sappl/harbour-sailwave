@@ -35,7 +35,7 @@ Page {
                           ? qsTr("Automatic (%1)").arg(settingsPage.countryName(appWindow.userCountry))
                           : qsTr("Automatic"))
                 description: qsTr("Used for top stations and recommendations. "
-                                  + "When set to automatic, the country is detected from the IP address via ipapi.co.")
+                                  + "When set to automatic, the country is detected from the IP address via ipapi.co (or api.country.is if it does not answer).")
                 onClicked: pageStack.push(Qt.resolvedUrl("CountryPickerPage.qml"))
             }
 

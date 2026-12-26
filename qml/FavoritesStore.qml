@@ -271,6 +271,7 @@ Item {
         favoritesChanged()
         favoriteAdded(station)
         healthDelay.restart()
+        completeFavorite(station)
     }
 
     function remove(stationUrl) {
@@ -281,22 +282,35 @@ Item {
         favoritesChanged()
     }
 
-    // Adds tags/language/countrycode to an already stored favourite that
-    // does not have these fields yet (e.g. because it was added before the
-    // app recorded these fields at all). Deliberately does NOT emit
-    // favoritesChanged(), to avoid an update loop with the recommendation
-    // logic that calls this function itself.
-    function updateMetadata(stationuuid, tags, language, countrycode) {
-        if (!stationuuid) {
+    // Stations started from a history lack some details (tags, language ...):
+    // missing ones are taken over from radio-browser.info, known ones stay
+    function completeFavorite(station) {
+        if (!station.stationuuid
+                || (station.tags && station.language && station.countrycode && station.codec)) {
             return
         }
-        db().transaction(function(tx) {
-            tx.executeSql(
-                "UPDATE favorites SET tags = ?, language = ?, countrycode = ? WHERE stationuuid = ?",
-                [tags || "", language || "", countrycode || "", stationuuid]
-            )
+        var url = station.url
+        RadioApi.requestByUuids([station.stationuuid], appWindow.apiUserAgent, function(list) {
+            if (!list || !isFavorite(url)) {
+                return
+            }
+            var s = list[0]
+            db().transaction(function(tx) {
+                tx.executeSql(
+                    "UPDATE favorites SET tags = COALESCE(NULLIF(tags, ''), ?), " +
+                    "language = COALESCE(NULLIF(language, ''), ?), " +
+                    "country = COALESCE(NULLIF(country, ''), ?), " +
+                    "countrycode = COALESCE(NULLIF(countrycode, ''), ?), " +
+                    "codec = COALESCE(NULLIF(codec, ''), ?), " +
+                    "bitrate = COALESCE(NULLIF(bitrate, 0), ?), " +
+                    "homepage = COALESCE(NULLIF(homepage, ''), ?), " +
+                    "favicon = COALESCE(NULLIF(favicon, ''), ?) WHERE url = ?",
+                    [s.tags || "", s.language || "", s.country || "", s.countrycode || "",
+                     s.codec || "", s.bitrate || 0, s.homepage || "", s.favicon || "", url])
+            })
+            reload()
+            favoritesChanged()
         })
-        reload()
     }
 
     function reload() {
@@ -352,8 +366,23 @@ Item {
 
     // --- Groups (I1) ---
 
+    // Id of the group with this name (0 = none)
+    function groupIdOf(name) {
+        for (var i = 0; i < groups.length; i++) {
+            if (groups[i].name === name) {
+                return groups[i].id
+            }
+        }
+        return 0
+    }
+
+    // A name that exists already gives that group: backups tell groups apart
+    // by name only
     function createGroup(name) {
-        var id = 0
+        var id = groupIdOf(name)
+        if (id > 0) {
+            return id
+        }
         db().transaction(function(tx) {
             tx.executeSql(
                 "INSERT INTO favorite_groups (name, sort_order) VALUES (?, " +
@@ -364,11 +393,17 @@ Item {
         return id
     }
 
+    // false: another group has this name
     function renameGroup(groupId, name) {
+        var other = groupIdOf(name)
+        if (other > 0 && other !== groupId) {
+            return false
+        }
         db().transaction(function(tx) {
             tx.executeSql("UPDATE favorite_groups SET name = ? WHERE id = ?", [name, groupId])
         })
         reload()
+        return true
     }
 
     // withFavorites: also delete the favourites in it; otherwise they move
@@ -457,9 +492,10 @@ Item {
     // and created if missing. Existing favourites keep their group and
     // position. No favoriteAdded() - restoring does not vote.
     // entries: { station: {...}, groupName: "" }, groupNames: in order.
-    // Returns the number of added favourites.
+    // Returns the number of added favourites; throws if they were not written.
     function addMany(entries, groupNames) {
         var added = 0
+        var expected = ""
         db().transaction(function(tx) {
             var groupIds = Object.create(null)   // group names like "constructor" are plain keys
             var existing = tx.executeSql("SELECT id, name FROM favorite_groups")
@@ -500,9 +536,11 @@ Item {
                      st.tags || "", st.language || "", st.countrycode || "", gid])
                 added++
             }
+            expected = _content(tx)
         })
         reload()
         favoritesChanged()
+        _checkWritten(expected)
         healthDelay.restart()
         return added
     }
@@ -510,7 +548,9 @@ Item {
     // Restoring a backup in "replace" mode: favourites and groups become
     // exactly the backup (order and groups included). Same entry format as
     // addMany; no favoriteAdded() - restoring does not vote.
+    // Throws if the data was not written.
     function replaceAll(entries, groupNames) {
+        var expected = ""
         db().transaction(function(tx) {
             tx.executeSql("DELETE FROM favorites")
             tx.executeSql("DELETE FROM favorite_groups")
@@ -538,10 +578,39 @@ Item {
                      st.bitrate || 0, st.stationuuid || "", st.favicon || "", st.homepage || "",
                      st.tags || "", st.language || "", st.countrycode || "", gid, e])
             }
+            expected = _content(tx)
         })
         reload()
         favoritesChanged()
+        _checkWritten(expected)
         healthDelay.restart()
+    }
+
+    // Everything stored, for the comparison in _checkWritten()
+    function _content(tx) {
+        var rows = []
+        var g = tx.executeSql("SELECT id, name, sort_order FROM favorite_groups ORDER BY id")
+        for (var i = 0; i < g.rows.length; i++) {
+            var gr = g.rows.item(i)
+            rows.push([gr.id, gr.name, gr.sort_order])
+        }
+        var f = tx.executeSql("SELECT url, name, stationuuid, group_id, sort_order FROM favorites ORDER BY rowid")
+        for (var j = 0; j < f.rows.length; j++) {
+            var fr = f.rows.item(j)
+            rows.push([fr.url, fr.name, fr.stationuuid, fr.group_id, fr.sort_order])
+        }
+        return JSON.stringify(rows)
+    }
+
+    // A commit that fails (database locked, storage full) throws nothing:
+    // transaction() returns as if all was well. So what is stored now is
+    // compared with what the transaction saw at its end.
+    function _checkWritten(expected) {
+        var stored = ""
+        db().readTransaction(function(tx) { stored = _content(tx) })
+        if (stored !== expected) {
+            throw new Error("favorites were not written")
+        }
     }
 
     function removeMany(urls) {

@@ -78,6 +78,7 @@ CoverBackground {
             maximumLineCount: artBox.hasAlbum ? 1 : 2
             elide: Text.ElideRight
             font.pixelSize: artBox.hasAlbum ? Theme.fontSizeSmall : Theme.fontSizeMedium
+            textFormat: Text.PlainText
             text: (appWindow.currentStation && appWindow.currentStation.name) || qsTr("Sailwave")
             color: Theme.primaryColor
         }
@@ -91,6 +92,7 @@ CoverBackground {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeExtraSmall
             color: Theme.secondaryColor
+            textFormat: Text.PlainText
             text: appWindow.currentTrackDisplay || ""
         }
     }
@@ -101,20 +103,20 @@ CoverBackground {
     CoverActionList {
         enabled: appWindow.canPlayNextFavorite
         CoverAction {
-            iconSource: appWindow.isPlaying ? "image://theme/icon-cover-pause" : "image://theme/icon-cover-play"
-            onTriggered: appWindow.togglePlayback()
+            iconSource: appWindow.playbackWanted ? "image://theme/icon-cover-pause" : "image://theme/icon-cover-play"
+            onTriggered: appWindow.togglePlayback("app cover")
         }
         CoverAction {
             iconSource: "image://theme/icon-cover-next"
-            onTriggered: appWindow.playNextFavorite()
+            onTriggered: appWindow.playNextFavorite("app cover")
         }
     }
 
     CoverActionList {
         enabled: !appWindow.canPlayNextFavorite
         CoverAction {
-            iconSource: appWindow.isPlaying ? "image://theme/icon-cover-pause" : "image://theme/icon-cover-play"
-            onTriggered: appWindow.togglePlayback()
+            iconSource: appWindow.playbackWanted ? "image://theme/icon-cover-pause" : "image://theme/icon-cover-play"
+            onTriggered: appWindow.togglePlayback("app cover")
         }
     }
 }

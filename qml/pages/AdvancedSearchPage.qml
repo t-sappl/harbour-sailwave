@@ -8,6 +8,8 @@ import "../RadioApi.js" as RadioApi
 
 Page {
     id: searchPage
+    // The ring instance has its own name
+    objectName: "advancedSearchPage"
 
     readonly property string apiBase: RadioApi.apiUrl("stations/")
     // Home country; comes from appWindow.resolveUserCountry()
@@ -355,6 +357,8 @@ Page {
     property int languageRequestId: 0
 
     function updateRecommendedLanguages() {
+        // Answers for an earlier country selection are outdated from here on
+        var myLangRequestId = ++languageRequestId
         if (!activeCountryCodes || activeCountryCodes.length === 0) {
             var langs = []
             var targetCountries = recommendedCountries.map(function(c) { return c.iso_code; })
@@ -377,7 +381,6 @@ Page {
             } else {
                 refreshDynamicFilters()
             }
-            validateActiveLanguages()
             return;
         }
 
@@ -402,7 +405,6 @@ Page {
         }
 
         var pendingRequests = countriesToFetch.length
-        var myLangRequestId = ++languageRequestId
 
         function checkRadioLanguagesFinished() {
             pendingRequests--
@@ -461,13 +463,6 @@ Page {
         if (topLangs.length > 0) {
             recommendedLanguages = topLangs
         }
-        validateActiveLanguages()
-    }
-
-    // Chosen languages stay chosen: they used to be dropped (and the search
-    // repeated) when they were in neither list - which hit languages typed
-    // by hand and every language while the full list was not loaded yet.
-    function validateActiveLanguages() {
     }
 
     function updateCountryRecommendations(userCountryCode) {
@@ -580,7 +575,10 @@ Page {
             return itemsFromNames(recommendedTags || [])
         }
         if (kind === "languages") {
-            return itemsFromNames(recommendedLanguages || [])
+            // Latin comes from the Vatican as a neighbour of Italy
+            return itemsFromNames((recommendedLanguages || []).filter(function(n) {
+                return String(n).toLowerCase() !== "latin"
+            }))
         }
         return (recommendedCountries || []).map(function(c) {
             return { key: c.iso_code, label: searchPage.countryName(c.iso_code, c.name) }
@@ -643,7 +641,10 @@ Page {
             done(cached)
             return
         }
-        RadioApi.requestJson(RadioApi.apiUrl(endpoint + "?order=stationcount&reverse=true&hidebroken=true&limit=120"),
+        // About every third popular tag is no genre and is left out
+        var isTags = endpoint === "tags"
+        RadioApi.requestJson(RadioApi.apiUrl(endpoint + "?order=stationcount&reverse=true&hidebroken=true&limit="
+                                             + (isTags ? 200 : 120)),
                              appWindow.apiUserAgent, function(list) {
             if (!list) {
                 done(null)
@@ -652,7 +653,8 @@ Page {
             var names = []
             for (var i = 0; i < list.length; i++) {
                 var name = String(list[i].name || "").replace(/^\s+|\s+$/g, "").toLowerCase()
-                if (name.length >= 2 && name.length <= 30 && name.indexOf(",") === -1 && names.indexOf(name) === -1) {
+                if (name.length >= 2 && name.length <= 30 && name.indexOf(",") === -1 && names.indexOf(name) === -1
+                        && (!isTags || CountryData.isGenreTag(name))) {
                     names.push(name)
                 }
             }
@@ -668,7 +670,7 @@ Page {
     function ensureAllTags() {
         if (allTags.length > 0 || _tagsLoading) return
         _tagsLoading = true
-        loadNameList("tags", "advanced_search_all_tags_v1", function(names) {
+        loadNameList("tags", "advanced_search_all_tags_v2", function(names) {
             _tagsLoading = false
             if (names) allTags = names
         })
@@ -768,7 +770,7 @@ Page {
             for (var f = 0; f < fields.length; f++) {
                 if (fields[f]) {
                     urls.push(apiBase + "search?" + fields[f] + "=" + encodeURIComponent(serverText)
-                              + filterParam + "&limit=" + resultLimit + "&hidebroken=true")
+                              + filterParam + "&order=clickcount&reverse=true&limit=" + resultLimit + "&hidebroken=true")
                 } else {
                     urls.push(apiBase + "search?order=clickcount&reverse=true"
                               + filterParam + "&limit=" + resultLimit + "&hidebroken=true")
@@ -953,6 +955,10 @@ Page {
         // (popular / A-Z). Only filters: unchanged.
         results = RadioApi.groupByNameMatch(results, tokens.join(" "))
 
+        // The list shows 100 at most
+        if (results.length > 100) {
+            resultsTruncated = true
+        }
         searchResultsModel.clear()
         for (var j = 0; j < results.length && j < 100; j++) {
             searchResultsModel.append(results[j])
@@ -1366,7 +1372,7 @@ Page {
 
         Label {
             anchors.centerIn: parent
-            // "100+" when the server list was cut at its limit
+            // "100+" when the server list or this one was cut
             text: (searchPage.resultsTruncated
                    ? qsTr("%1+ results").arg(searchResultsModel.count)
                    : qsTr("%n result(s)", "", searchResultsModel.count)) + "  \u203a"

@@ -44,8 +44,27 @@ Page {
                              : status === 200 ? "invalid"
                              : status === 404 ? "none"
                              : (status === 401 || status === 403) ? "auth"
-                             : status === 0 ? "offline" : "error"
+                             : status === 0 ? "offline"
+                             : appWindow.favoritesBackup.isRedirect(status) ? "redirect" : "error"
         })
+    }
+
+    // The answer was dropped (a sign-in in the browser has just ended): once
+    // more, when the new address and password are in place
+    Connections {
+        target: appWindow.favoritesBackup
+        onRequestsForgotten: if (page.remoteState === "loading") reloadTimer.restart()
+    }
+    Timer {
+        id: reloadTimer
+        interval: 500
+        onTriggered: {
+            if (appWindow.favoritesBackup.webdavAvailable) {
+                page.loadRemote()
+            } else {
+                page.remoteState = ""
+            }
+        }
     }
 
     function remoteTitle() {
@@ -55,6 +74,7 @@ Page {
         case "none": return qsTr("No backup on the server yet")
         case "invalid": return qsTr("The file on the server is not a Sailwave favorites file")
         case "auth": return qsTr("WebDAV sign-in failed")
+        case "redirect": return appWindow.favoritesBackup.redirectText()
         case "offline": return qsTr("WebDAV server not reachable")
         default: return qsTr("Could not be loaded from the WebDAV server")
         }
@@ -67,6 +87,7 @@ Page {
         case "delete-group": return entry.reasonDetail.length > 0
                                     ? qsTr("Before deleting the group \"%1\"").arg(entry.reasonDetail)
                                     : qsTr("Before deleting a group")
+        case "delete-favorites": return qsTr("Before deleting favorites")
         default: return ""
         }
     }
@@ -140,7 +161,7 @@ Page {
                 delegate: ListItem {
                     id: versionItem
                     width: column.width
-                    contentHeight: Theme.itemSizeMedium
+                    contentHeight: Math.max(Theme.itemSizeMedium, versionColumn.height + 2 * Theme.paddingMedium)
                     onClicked: page.confirm(modelData.path)
                     menu: ContextMenu {
                         MenuItem {
@@ -150,6 +171,7 @@ Page {
                     }
 
                     Column {
+                        id: versionColumn
                         x: Theme.horizontalPageMargin
                         width: parent.width - 2 * Theme.horizontalPageMargin
                         anchors.verticalCenter: parent.verticalCenter
@@ -199,7 +221,7 @@ Page {
                 delegate: ListItem {
                     id: manualItem
                     width: column.width
-                    contentHeight: Theme.itemSizeMedium
+                    contentHeight: Math.max(Theme.itemSizeMedium, manualColumn.height + 2 * Theme.paddingMedium)
                     onClicked: page.confirm(modelData.path)
                     menu: ContextMenu {
                         MenuItem {
@@ -209,6 +231,7 @@ Page {
                     }
 
                     Column {
+                        id: manualColumn
                         x: Theme.horizontalPageMargin
                         width: parent.width - 2 * Theme.horizontalPageMargin
                         anchors.verticalCenter: parent.verticalCenter
@@ -257,12 +280,13 @@ Page {
             BackgroundItem {
                 id: remoteItem
                 width: column.width
-                height: Theme.itemSizeMedium
+                height: Math.max(Theme.itemSizeMedium, remoteColumn.height + 2 * Theme.paddingMedium)
                 visible: appWindow.favoritesBackup.webdavAvailable
                 enabled: page.remoteState === "ok"
                 onClicked: page.confirmRemote()
 
                 Column {
+                    id: remoteColumn
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
@@ -272,7 +296,8 @@ Page {
                         text: page.remoteTitle()
                         color: page.remoteState !== "ok" ? Theme.secondaryHighlightColor
                                : remoteItem.highlighted ? Theme.highlightColor : Theme.primaryColor
-                        truncationMode: TruncationMode.Fade
+                        wrapMode: page.remoteState === "ok" ? Text.NoWrap : Text.Wrap
+                        truncationMode: page.remoteState === "ok" ? TruncationMode.Fade : TruncationMode.None
                     }
                     Label {
                         width: parent.width
@@ -306,10 +331,11 @@ Page {
             BackgroundItem {
                 id: chooseItem
                 width: parent.width
-                height: Theme.itemSizeSmall
+                height: Math.max(Theme.itemSizeSmall, chooseLabel.height + 2 * Theme.paddingMedium)
                 onClicked: pageStack.push(filePicker)
 
                 Label {
+                    id: chooseLabel
                     x: Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Choose file …")

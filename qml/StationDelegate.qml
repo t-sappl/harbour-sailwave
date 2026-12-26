@@ -62,12 +62,14 @@ ListItem {
             width: parent.width
             // Cleaned here too: favourites and history entries stored by
             // older versions may still contain the raw name
+            textFormat: Text.PlainText
             text: RadioApi.displayName(model.name)
             truncationMode: TruncationMode.Fade
             color: (delegateItem.highlighted || delegateItem.isCurrent) ? Theme.highlightColor : Theme.primaryColor
         }
         Label {
             width: parent.width
+            textFormat: Text.PlainText
             text: delegateItem.warningText.length > 0
                   ? delegateItem.warningText
                   : CountryData.displayName(model.countrycode, model.country) + (model.codec ? " · " + model.codec : "") + (model.bitrate ? " · " + model.bitrate + " kbps" : "")
@@ -78,6 +80,7 @@ ListItem {
         Label {
             width: parent.width
             visible: text.length > 0
+            textFormat: Text.PlainText
             text: RadioApi.displayTags(model.tags, 3, !model.bitrate).join(" · ")
             font.pixelSize: Theme.fontSizeTiny
             // Plain secondary text, not the blue of tappable things: the
@@ -161,6 +164,6 @@ ListItem {
             tags: model.tags,
             language: model.language,
             countrycode: model.countrycode
-        })
+        }, "list, " + (pageStack.currentPage ? pageStack.currentPage.objectName : ""))
     }
 }

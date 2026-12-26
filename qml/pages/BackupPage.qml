@@ -20,6 +20,12 @@ Page {
     readonly property string format: formatCombo.currentIndex === 1 ? "m3u" : "json"
     property bool uploading: false
 
+    // The answer was dropped (address or user changed)
+    Connections {
+        target: appWindow.favoritesBackup
+        onRequestsForgotten: page.uploading = false
+    }
+
     function report(path) {
         var name = path.substring(path.lastIndexOf("/") + 1)
         if (path.length > 0) {
@@ -57,6 +63,7 @@ Page {
             appWindow.showMessage(ok ? qsTr("Saved on the WebDAV server")
                                   : (status === 401 || status === 403) ? qsTr("WebDAV sign-in failed")
                                   : status === 0 ? qsTr("WebDAV server not reachable")
+                                  : appWindow.favoritesBackup.isRedirect(status) ? appWindow.favoritesBackup.redirectText()
                                   : qsTr("Could not be saved on the WebDAV server"))
         })
     }
@@ -105,10 +112,11 @@ Page {
             BackgroundItem {
                 id: deviceItem
                 width: parent.width
-                height: Theme.itemSizeMedium
+                height: Math.max(Theme.itemSizeMedium, deviceColumn.height + 2 * Theme.paddingMedium)
                 onClicked: page.report(appWindow.favoritesBackup.backupToDevice(page.format))
 
                 Column {
+                    id: deviceColumn
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
@@ -132,10 +140,11 @@ Page {
             BackgroundItem {
                 id: shareItem
                 width: parent.width
-                height: Theme.itemSizeMedium
+                height: Math.max(Theme.itemSizeMedium, shareColumn.height + 2 * Theme.paddingMedium)
                 onClicked: page.shareFile()
 
                 Column {
+                    id: shareColumn
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
@@ -159,12 +168,13 @@ Page {
             BackgroundItem {
                 id: serverItem
                 width: parent.width
-                height: Theme.itemSizeMedium
+                height: Math.max(Theme.itemSizeMedium, serverColumn.height + 2 * Theme.paddingMedium)
                 visible: appWindow.favoritesBackup.webdavAvailable
                 enabled: !page.uploading
                 onClicked: page.saveToServer()
 
                 Column {
+                    id: serverColumn
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * Theme.horizontalPageMargin - (busy.running ? busy.width + Theme.paddingMedium : 0)
                     anchors.verticalCenter: parent.verticalCenter

@@ -1,6 +1,6 @@
 # Sailwave – Privacy Policy
 
-Last updated: 9 November 2026
+Last updated: 25 December 2026
 
 Sailwave is an internet radio app for Sailfish OS. This policy explains which data the app stores on your device and which online services it contacts.
 
@@ -41,6 +41,11 @@ Every request includes your IP address. Requests of the app's own code carry the
 - **What:** the logo is loaded from the address stored for the station in radio-browser.info, usually the station's own website.
 - **Fallback via Google – optional:** if a station has no usable logo, the domain of the station's homepage (e.g. `example-radio.com`) is sent to Google's favicon service (`www.google.com/s2/favicons`) to get the website's icon. This is on by default and can be turned off in the settings ("Load missing logos via Google"); a letter is then shown instead. Privacy policy: https://policies.google.com/privacy
 
+### Car screen (Sailplay)
+- **When:** you use Sailplay (wireless CarPlay / Android Auto for Sailfish OS) with your car.
+- **What:** Sailwave hands Sailplay, on your phone, the list of your favorites (with groups), your station history, the name of the station playing and the current track title, so that the car screen can show them and start a station. Nothing is sent to the internet by Sailwave for this. The data travels over the phone's session D-Bus, like the player information for the lock screen (MPRIS). Sailplay loads the station logos from the addresses stored for the stations (see "Station logos") and passes everything on to the car; for its own data handling see Sailplay's documentation: https://github.com/0312birdzhang/harbour-sailplay
+- **Without Sailplay:** the interface is there whenever Sailwave runs, whether Sailplay is installed or not. Other apps on the phone that have access to the session D-Bus could read these lists there and start a station. Nothing leaves the phone this way by itself.
+
 ### iTunes Search API (Apple) – optional
 - **When:** only if "Song details from iTunes" is turned on (on by default; can be turned off in the settings).
 - **What:** the text the station sends as the current title (normally "artist - title"; some stations send slogans or news in the same field, and such text is sent as well), and the store country derived from your device's language settings, are sent to Apple to look up the album cover, album name and genre. The cover image is then loaded from Apple's servers.
@@ -53,7 +58,7 @@ Every request includes your IP address. Requests of the app's own code carry the
 
 ### Your WebDAV server – optional
 - **When:** only if you set up a WebDAV server in the settings – when you back up to or restore from the server, and after every change if "Sync automatically" is on.
-- **What:** your favorites file (`Sailwave/sailwave-favorites.json`, or the playlist `sailwave-favorites.m3u` if you back up a playlist there) and your user name and password are sent to the server **you** entered (e.g. your own Nextcloud). Nobody else receives them.
+- **What:** your favorites file (`Sailwave/sailwave-favorites.json`, or the playlist `sailwave-favorites.m3u` if you back up a playlist there) and your user name and password are sent to the server **you** entered (e.g. your own Nextcloud). A backup made by hand ("Back up favorites") also contains the last track-history entries; the automatic sync does not. Nobody else receives them; redirects to another address are not followed.
 
 ### Links you open
 Tapping a station's homepage (or other links) opens your web browser; from then on the browser and the website's own privacy policy apply.

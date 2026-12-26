@@ -6,6 +6,7 @@ import "pages"
 import "cover"
 import "RadioApi.js" as RadioApi
 import "TrackText.js" as TrackText
+import "CountryData.js" as CountryData
 
 ApplicationWindow {
     id: appWindow
@@ -34,6 +35,10 @@ ApplicationWindow {
         currentItunesArtist = ""
         currentItunesTitle = ""
     }
+
+    // Country of the current station as in the lists (short, translated)
+    readonly property string currentCountry: currentStation
+        ? CountryData.displayName(currentStation.countrycode, currentStation.country) : ""
 
     signal trackHistoryUpdated()
     signal stationHistoryUpdated()
@@ -83,6 +88,34 @@ ApplicationWindow {
         return brokenIconRevision >= 0 && url.length > 0 && brokenIconUrls[url] === true
     }
 
+    // Logos that could not be loaded, with the time: without a network every
+    // logo fails. Once radio-browser.info answers again they get another try.
+    property var _iconLoadErrors: ({})
+
+    function iconLoadFailed(url) {
+        if (!isIconUrlBroken(url)) {
+            _iconLoadErrors[url] = Date.now()
+            markIconUrlBroken(url)
+        }
+    }
+
+    // lastOnline: time of the last answer before the network was gone
+    function _retryIcons(lastOnline) {
+        var changed = false
+        for (var url in _iconLoadErrors) {
+            if (_iconLoadErrors[url] >= lastOnline) {
+                delete brokenIconUrls[url]
+                changed = true
+            }
+        }
+        _iconLoadErrors = {}
+        if (changed) {
+            brokenIconRevision++
+            // The logo for the lock screen is not bound to the counter
+            coverArtCache.refreshLogo()
+        }
+    }
+
     function markIconUrlBroken(url) {
         if (url.length > 0 && brokenIconUrls[url] !== true) {
             brokenIconUrls[url] = true
@@ -92,7 +125,7 @@ ApplicationWindow {
 
     // App version number (for "About Sailwave" and the User-Agent).
     // Bump it with every release, together with the version in the .spec/.yaml.
-    readonly property string appVersion: "1.2.1"
+    readonly property string appVersion: "1.2.2"
 
     // radio-browser.info API etiquette: our own User-Agent instead of the Qt default
     property string apiUserAgent: "harbour-sailwave/" + appVersion
@@ -197,17 +230,18 @@ ApplicationWindow {
                     && appWindow.currentStation.url === station.url) {
                 return
             }
-            appWindow.playStation(station)
+            appWindow.playStation(station, "car screen")
         }
     }
     function _sailplayFavorites() {
         sailplay.setFavorites(favoritesStore.favorites, favoritesStore.groups)
     }
     function _sailplayHistory() {
-        sailplay.setHistory(persistentState.getStationHistory())
+        sailplay.setHistory(persistentState.getStationHistory(0, true))
     }
     function _sailplayPlayback() {
-        sailplay.setPlayback(currentStation ? currentStation.name : "", currentTrackDisplay, isPlaying)
+        sailplay.setPlayback(currentStation ? currentStation.name : "", currentTrackDisplay, isPlaying,
+                             currentStation ? (currentStation.url || "") : "")
     }
 
     // Sleep timer: pauses playback at the end (the station stays selected)
@@ -217,8 +251,17 @@ ApplicationWindow {
         fadeOut: appSettingsInstance.sleepFadeOut
         onExpired: {
             if (appWindow.isPlaying || stallTimer.running) {
+                console.log("[Stream] pause requested from sleep timer")
                 stallTimer.stop()
+                reconnectDelay.stop()
                 player.pause()
+            } else if (appWindow.reconnectPending) {
+                // The stream is down and a reconnect is waiting: the timer
+                // ends it, nothing may start playing again afterwards
+                appWindow.cancelReconnect("sleep timer")
+            } else {
+                // Paused by the system (call): do not resume afterwards
+                appWindow.keepPaused()
             }
         }
     }
@@ -329,15 +372,6 @@ ApplicationWindow {
                 appWindow.currentItunesArtist = cleanArtist
                 appWindow.currentItunesTitle = cleanTitle
             }
-            // Text without "Artist - Title" that the cover search recognised as a song
-            if (appWindow.pendingTextTrack && appWindow.pendingTextTrack.title === rawTitle
-                    && cleanArtist.length > 0 && cleanTitle.length > 0
-                    && appWindow.currentStation && appSettingsInstance.trackHistoryEnabled
-                    && !appWindow.isRecordingOff(appWindow.currentStation)
-                    && appWindow.pendingTextTrack.key === appWindow.stationRecordKey(appWindow.currentStation) + "|" + rawTitle) {
-                appWindow.logTrackTitle(rawTitle, appWindow.pendingTextTrack.key)
-                appWindow.pendingTextTrack = null
-            }
             if (appWindow.currentStation && appSettingsInstance.trackHistoryEnabled) {
                 persistentState.setTrackDetails(rawTitle, appWindow.currentStation.name, artUrl, albumName, genre,
                                                 cleanArtist, cleanTitle)
@@ -429,14 +463,31 @@ ApplicationWindow {
 
         onStatusChanged: {
             console.log("[Stream] status " + status)
-            if (status === MediaPlayer.Buffered || status === MediaPlayer.Playing) {
+            if (status === MediaPlayer.Buffered) {
                 // Stream is stable again - reset the reconnect counter
                 reconnectAttempts = 0
                 stallTimer.stop()
+                // Recovered on its own while a reopen was waiting: no need
+                reconnectDelay.stop()
             } else if (status === MediaPlayer.Stalled) {
                 // Only reconnect after a few seconds of stalling;
                 // short dropouts should be allowed to recover on their own
+                console.log("[Stream] stalled, position " + position + " ms")
+                _stallPosition = position
+                _playingStalled = false
                 stallTimer.restart()
+            } else if (status === MediaPlayer.EndOfMedia) {
+                // A live stream has no end: the server closed it (restart).
+                // Ended right after opening several times in a row (e.g. only
+                // a short announcement): give up instead of repeating it
+                // forever ("Buffered" resets reconnectAttempts each time).
+                _earlyEnds = Date.now() - _lastReopenAt < 20000 ? _earlyEnds + 1 : 0
+                if (_earlyEnds >= maxReconnectAttempts) {
+                    console.warn("[Stream] ended right after opening, " + _earlyEnds + " times")
+                    giveUp()
+                } else {
+                    attemptReconnect()
+                }
             }
         }
     }
@@ -466,12 +517,25 @@ ApplicationWindow {
         return t.length > 0 && (t === plain(name) || t === plain(RadioApi.cleanName(name)))
     }
 
+    // "HITRADIO Ö3 - Livestream" or "… - Nachrichten" on "ORF Hitradio Ö3": the
+    // station names itself, no track and nothing to look up
+    function isStationAnnouncement(title, name) {
+        function plain(s) {
+            return String(s || "").toLowerCase().replace(/[^a-z0-9\u00c0-\uffff]+/g, "")
+        }
+        var parts = String(title || "").split(/\s[-\u2013\u2014]\s/)
+        if (parts.length !== 2) {
+            return false
+        }
+        var who = plain(parts[0])
+        return who.length > 1 && plain(name).indexOf(who) >= 0
+               && /^(livestream|live|news|nachrichten|weather|wetter|traffic|verkehr|and|und)+$/.test(plain(parts[1]))
+    }
+
     // Stations that only send text (news, talk) are not recorded: a title is
-    // taken into the history at once only when it looks like music
-    // ("Artist - Title"); any other text only when the cover search then
-    // recognised it as a song (see CoverArtCache.onTrackArtResolved). The
-    // history can also be switched off per station (info page, history menu).
-    property var pendingTextTrack: null
+    // taken into the history only when it looks like music
+    // ("Artist - Title"); the cover search needs the same form. The history
+    // can also be switched off per station (info page, history menu).
 
     function looksLikeTrack(title) {
         return /\s[-\u2013\u2014]\s/.test(String(title || ""))
@@ -514,7 +578,6 @@ ApplicationWindow {
     onRawTrackTitleChanged: {
         if (rawTrackTitle.length > 0 && rawTrackTitle !== currentTrackTitle) {
             currentTrackTitle = rawTrackTitle
-            pendingTextTrack = null
             var trackKey = currentStation
                            ? ((currentStation.stationuuid || currentStation.url || "") + "|" + rawTrackTitle)
                            : ""
@@ -522,26 +585,136 @@ ApplicationWindow {
             if (currentStation && appSettingsInstance.trackHistoryEnabled
                     && trackKey !== lastLoggedTrack && !isStationName
                     && !isRecordingOff(currentStation)) {
-                if (looksLikeTrack(rawTrackTitle)) {
+                if (looksLikeTrack(rawTrackTitle)
+                        && !isStationAnnouncement(rawTrackTitle, currentStation.name)) {
                     logTrackTitle(rawTrackTitle, trackKey)
-                } else {
-                    pendingTextTrack = { title: rawTrackTitle, key: trackKey }
                 }
             }
         } else if (rawTrackTitle.length === 0) {
             currentTrackTitle = ""
-            pendingTextTrack = null
         }
     }
 
+    // Some streams report Stalled right after opening and never Buffered,
+    // although they play: only a position that stops is a real stall. As no
+    // further status change may come, the check goes on until the status is
+    // Buffered, or playback is paused, stopped or opened anew.
     Timer {
         id: stallTimer
         interval: 8000
-        onTriggered: attemptReconnect()
+        repeat: true
+        onTriggered: checkStall()
+    }
+
+    property int _stallPosition: 0        // at the last check
+    property bool _playingStalled: false  // status Stalled, but it plays
+
+    function checkStall() {
+        var position = player.position
+        // Smaller than before: counted from the start again
+        var progress = position < _stallPosition ? position : position - _stallPosition
+        _stallPosition = position
+        // At first less is enough (the sound may start late), but more than
+        // the rest of the buffer that is still played after a real stall
+        if (isPlaying && progress >= (_playingStalled ? 4000 : 2000)) {
+            if (!_playingStalled) {
+                _playingStalled = true
+                console.log("[Stream] status stalled, but playing (position " + position + " ms)")
+            }
+            return
+        }
+        console.log("[Stream] still stalled, position " + position + " ms")
+        reconnectHung()
+    }
+
+    // No sound although the player reports no error. "Buffered" resets
+    // reconnectAttempts after every opening, so hangs soon after opening are
+    // counted here as well: given up after maxReconnectAttempts reconnects
+    function reconnectHung() {
+        if (reconnectDelay.running) {
+            return
+        }
+        _earlyHangs = Date.now() - _lastReopenAt < 30000 ? _earlyHangs + 1 : 0
+        if (_earlyHangs > maxReconnectAttempts) {
+            console.warn("[Stream] hung soon after opening, " + _earlyHangs + " times")
+            giveUp()
+        } else {
+            attemptReconnect()
+        }
+    }
+
+    // Watchdog: the pipeline can hang without Stalled, an error or any other
+    // status change - the player reports "playing" but there is no sound.
+    // Only the position shows it: unchanged for two ticks = hung.
+    // Every second until the position is known to advance, so that a hang
+    // soon after opening is noticed too.
+    Timer {
+        id: positionWatchdog
+        interval: _positionAdvanced ? 5000 : 1000
+        repeat: true
+        running: player.playbackState === MediaPlayer.PlayingState
+        onRunningChanged: resetWatchdog()
+        onTriggered: checkPosition()
+    }
+
+    property int _watchedPosition: -1     // -1: not read yet since opening
+    property int _positionRises: 0
+    readonly property bool _positionAdvanced: _positionRises >= 2
+    property int _stuckTicks: 0
+    property int _earlyHangs: 0
+
+    function resetWatchdog() {
+        _watchedPosition = -1
+        _positionRises = 0
+        _stuckTicks = 0
+    }
+
+    function checkPosition() {
+        var position = player.position
+        if (position !== _watchedPosition) {
+            // The first value after opening is only the start for comparing.
+            // Two rises: a single jump to a constant value is no progress
+            if (!_positionAdvanced && _watchedPosition >= 0 && position > _watchedPosition) {
+                _positionRises += 1
+                if (_positionAdvanced) {
+                    console.log("[Stream] position advancing")
+                }
+            }
+            _watchedPosition = position
+            _stuckTicks = 0
+            // Plays for a while: the attempts count anew, also for a stream
+            // that never gets to Buffered
+            if (_positionAdvanced && !reconnectDelay.running && Date.now() - _lastReopenAt >= 30000) {
+                reconnectAttempts = 0
+                _earlyHangs = 0
+            }
+            return
+        }
+        // Never advanced since opening: this stream or device may have no
+        // usable position, a reconnect would only repeat itself.
+        // Otherwise checkStall() or a waiting reconnect deals with it.
+        if (!_positionAdvanced || _stayPaused || stallTimer.running || reconnectDelay.running) {
+            _stuckTicks = 0
+            return
+        }
+        _stuckTicks += 1
+        if (_stuckTicks < 2) {
+            return
+        }
+        _stuckTicks = 0
+        console.log("[Stream] position stuck at " + position + " ms, status " + player.status)
+        reconnectHung()
     }
 
     function attemptReconnect() {
         if (!currentStation) {
+            return
+        }
+        // The sleep timer ended during a call and the resumed stream failed
+        // right away: stay off
+        if (_stayPaused) {
+            stallTimer.stop()
+            player.stop()
             return
         }
         // Paused by the user: no reconnect (it would start playback again)
@@ -549,42 +722,115 @@ ApplicationWindow {
             stallTimer.stop()
             return
         }
+        // One is waiting already: several errors of one failure count once
+        if (reconnectDelay.running) {
+            return
+        }
+        // The stream had been stable: earlier early ends do not count any more
+        if (Date.now() - _lastReopenAt >= 20000) {
+            _earlyEnds = 0
+        }
         if (reconnectAttempts >= maxReconnectAttempts) {
             console.warn("[Stream] Reconnect aborted after " + maxReconnectAttempts + " attempts")
-            // Give up visibly: stop, so the play button shows "play" again,
-            // and tell the user how to recover
-            stallTimer.stop()
-            player.stop()
-            showMessage(qsTr("Station not reachable. Check your connection and tap play to try again."))
+            giveUp()
             return
         }
         reconnectAttempts += 1
+        // Maybe the network is gone: the next answer of radio-browser.info
+        // then gives the logos that failed meanwhile another try
+        RadioApi.noteAnswer(false)
         // A short, growing delay: an immediate retry fails the same way while
         // the network or the audio route is still changing
         console.log("[Stream] reconnect " + reconnectAttempts + "/" + maxReconnectAttempts
                     + " in " + (reconnectAttempts * 2) + " s")
+        // The stall timer must not count a second attempt while this one waits
+        stallTimer.stop()
         reconnectDelay.interval = reconnectAttempts * 2000
         reconnectDelay.restart()
     }
 
+    // Give up visibly: stop, so the play button shows "play" again, and tell
+    // the user how to recover
+    function giveUp() {
+        stallTimer.stop()
+        reconnectDelay.stop()
+        player.stop()
+        showMessage(qsTr("Station not reachable. Check your connection and tap play to try again."))
+    }
+
+    // A reconnect is waiting (the player is stopped in the meantime, so
+    // isPlaying is false): pause requests from MPRIS and the sleep timer
+    // have to cancel it, or the station starts again behind the user's back
+    readonly property bool reconnectPending: reconnectDelay.running
+
+    // For the play buttons: "pause" also while a reconnect is waiting (a tap
+    // then ends it)
+    readonly property bool playbackWanted: isPlaying || reconnectPending
+
+    function cancelReconnect(source) {
+        console.log("[Stream] reconnect cancelled from " + (source || "unknown"))
+        stallTimer.stop()
+        reconnectDelay.stop()
+    }
+
+    // The sleep timer ended while the system has paused the player (a call):
+    // Sailfish would resume it afterwards, see systemResumeTimer
+    property bool _stayPaused: false
+
+    function keepPaused() {
+        if (player.playbackState === MediaPlayer.PausedState) {
+            _stayPaused = true
+        }
+    }
+
     Timer {
         id: systemResumeTimer
-        interval: 0
-        onTriggered: reopenStream("system resume")
+        interval: 1
+        onTriggered: {
+            if (_stayPaused) {
+                if (player.playbackState === MediaPlayer.PlayingState) {
+                    console.log("[Stream] pause requested meanwhile: staying paused")
+                    player.pause()
+                }
+                return
+            }
+            // Paused again in the meantime, or opened anew just now (e.g. the
+            // play button): nothing to do
+            if (currentStation && player.playbackState === MediaPlayer.PlayingState
+                    && Date.now() - _lastReopenAt > 1500) {
+                reopenStream("system resume")
+            }
+        }
     }
 
     Timer {
         id: reconnectDelay
         onTriggered: {
-            if (currentStation && player.playbackState !== MediaPlayer.PausedState) {
-                reopenStream("reconnect " + reconnectAttempts)
+            // Not running any more from here on (attemptReconnect checks it)
+            stop()
+            if (!currentStation || player.playbackState === MediaPlayer.PausedState) {
+                return
             }
+            var others = mprisOthersLoader.item
+            if (others && others.othersPlaying()) {
+                // Started by the user while the stream was down
+                console.log("[Stream] another player is playing: no reconnect")
+                stallTimer.stop()
+                player.stop()
+                return
+            }
+            if (others) {
+                others.internalRestart()
+            }
+            reopenStream("reconnect " + reconnectAttempts)
         }
     }
 
     property int _lastPlaybackState: MediaPlayer.StoppedState
     property double _pausedAt: 0
     property bool _reopening: false
+    property double _lastReopenAt: 0
+    property int _earlyEnds: 0
     property bool _wasPausedBeforeError: false
 
     function _stateName(state) {
@@ -600,29 +846,62 @@ ApplicationWindow {
             return
         }
         console.log("[Stream] reopen (" + reason + ")")
+        _lastReopenAt = Date.now()
+        _stayPaused = false
         _reopening = true
+        resetWatchdog()
         player.stop()
+        // A stall of the old pipeline says nothing about the new one
+        stallTimer.stop()
         player.source = ""
         player.source = currentStation.url_resolved && currentStation.url_resolved.length > 0
                          ? currentStation.url_resolved
                          : currentStation.url
         player.play()
+        // stop() from Paused set the flag; a deliberate open is not a pause
+        _wasPausedBeforeError = false
         _reopening = false
     }
 
-    function playStation(station) {
+    // A station started from the track history has no country, codec or tags:
+    // taken over from the favourites or the station history (the player bar
+    // shows the country, and the station history is written from it)
+    function _completeStation(station) {
+        var fields = ["country", "countrycode", "language", "tags", "codec", "bitrate", "homepage", "favicon"]
+        if (station.countrycode && station.codec) {
+            return
+        }
+        var known = (favoritesStore.favorites || []).concat(persistentState.getStationHistory(0, true))
+        for (var i = 0; i < known.length; i++) {
+            var k = known[i]
+            var same = station.stationuuid ? k.stationuuid === station.stationuuid
+                                           : (!!station.url && k.url === station.url)
+            if (!same) {
+                continue
+            }
+            for (var f = 0; f < fields.length; f++) {
+                if (!station[fields[f]] && k[fields[f]]) {
+                    station[fields[f]] = k[fields[f]]
+                }
+            }
+        }
+    }
+
+    // source: who asked for it, only for the log
+    function playStation(station, source) {
         // PlayerBar, app cover, lock screen and histories show this name
         station.name = RadioApi.cleanName(station.name)
+        console.log("[Stream] station change from " + (source || "unknown") + ": " + station.name)
+        _completeStation(station)
         currentStation = station
         currentTrackTitle = ""
         reconnectAttempts = 0
+        _earlyEnds = 0
+        _earlyHangs = 0
         stallTimer.stop()
         reconnectDelay.stop()
-        player.stop()
-        player.source = station.url_resolved && station.url_resolved.length > 0
-                         ? station.url_resolved
-                         : station.url
-        player.play()
+        // Also for the station that is paused or has failed (tapped again)
+        reopenStream("station chosen")
         persistentState.saveLastStation(station)
         persistentState.recordStationHistory(station)
         stationHistoryUpdated()
@@ -660,22 +939,31 @@ ApplicationWindow {
             if (response) {
                 try {
                     var freshUrl = response.url
-                    // Only if this is still the latest request, the station is
-                    // still current and playing (a late reply must not restart
-                    // a paused or stopped player)
+                    // Only if this is still the latest request and the station
+                    // is still current
                     var stillCurrent = myClickId === clickRequestId
                                         && currentStation
                                         && currentStation.stationuuid === station.stationuuid
-                                        && player.playbackState === MediaPlayer.PlayingState
                     var knownUrl = normalizedUrl(player.source.toString())
                     if (response.ok === true && freshUrl && stillCurrent
                         && /^(https?|rtsp|mms):\/\//i.test(String(freshUrl))
                         && normalizedUrl(freshUrl) !== knownUrl
                         && normalizedUrl(freshUrl) !== normalizedUrl(station.url_resolved)
                         && normalizedUrl(freshUrl) !== normalizedUrl(station.url)) {
-                        player.stop()
-                        player.source = freshUrl
-                        player.play()
+                        // Kept with the station: a waiting reconnect and
+                        // later resumes use it too
+                        var copy = {}
+                        for (var k in currentStation) {
+                            copy[k] = currentStation[k]
+                        }
+                        copy.url_resolved = String(freshUrl)
+                        currentStation = copy
+                        persistentState.saveLastStation(copy)
+                        // A late reply must not restart a paused or stopped player
+                        if (player.playbackState === MediaPlayer.PlayingState) {
+                            reconnectDelay.stop()
+                            reopenStream("fresh address")
+                        }
                     }
                 } catch (e) {
                     console.warn("Could not read click response: " + e)
@@ -991,13 +1279,53 @@ ApplicationWindow {
         }
     }
 
-    function togglePlayback() {
+    // "today, 10:18" / "yesterday, 10:18" / short date, for backups and sync
+    function dateText(ms) {
+        if (!(ms > 0)) {
+            return qsTr("never")
+        }
+        var date = new Date(ms)
+        var now = new Date()
+        // Midnights from the calendar: a day can have 23 or 25 hours
+        var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+        var yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime()
+        if (ms >= yesterday) {
+            return (ms >= today ? qsTr("today, %1") : qsTr("yesterday, %1"))
+                    .arg(Qt.formatTime(date, Qt.DefaultLocaleShortDate))
+        }
+        return Qt.formatDate(date, Qt.DefaultLocaleShortDate)
+    }
+
+    // For the short track lists: only the time for today's titles, otherwise
+    // with the day ("yesterday, 17:35", older: the date)
+    function trackTimeText(ms) {
+        if (!(ms > 0)) {
+            return ""
+        }
+        var date = new Date(ms)
+        return date.toDateString() === new Date().toDateString()
+               ? Qt.formatTime(date, Qt.DefaultLocaleShortDate) : dateText(ms)
+    }
+
+    // source: as for playStation()
+    function togglePlayback(source) {
         if (isPlaying) {
-            console.log("[Stream] pause requested")
+            console.log("[Stream] pause requested from " + (source || "unknown"))
             player.pause()
-        } else if (currentStation) {
+        } else if (reconnectPending) {
+            cancelReconnect(source)
+        } else {
+            startPlayback(source)
+        }
+    }
+
+    function startPlayback(source) {
+        if (currentStation && !isPlaying) {
+            console.log("[Stream] play requested from " + (source || "unknown") + ": " + currentStation.name)
             // A manual start gets the full set of reconnect attempts again
             reconnectAttempts = 0
+            _earlyEnds = 0
+            _earlyHangs = 0
             stallTimer.stop()
             // Resume = connect to the stream again instead of continuing the
             // paused pipeline: after a longer pause the server may have
@@ -1010,6 +1338,22 @@ ApplicationWindow {
             // same URL again, and only new media gives a fresh pipeline.
             reconnectDelay.stop()
             reopenStream("play requested")
+        }
+    }
+
+    // Heart in the player bar and panel: with all fields of the station
+    // (stream address, tags, language, country code)
+    function toggleCurrentFavorite() {
+        if (!currentStation) {
+            return
+        }
+        var copy = {}
+        for (var k in currentStation) {
+            copy[k] = currentStation[k]
+        }
+        copy.url = copy.url || copy.url_resolved || ""
+        if (copy.url.length > 0) {
+            favoritesStore.toggle(copy)
         }
     }
 
@@ -1118,7 +1462,7 @@ ApplicationWindow {
     // step = +1 (next) or -1 (previous), wrapping around. If no station is
     // playing or it is not in the list: next starts with the first,
     // previous with the last entry. Also starts playback when paused.
-    function playFavoriteByStep(step) {
+    function playFavoriteByStep(step, source) {
         var list = nextFavoriteCandidates()
         if (list.length === 0) {
             return
@@ -1138,15 +1482,15 @@ ApplicationWindow {
         } else {
             target = (index + step + list.length) % list.length
         }
-        playStation(list[target])
+        playStation(list[target], (step > 0 ? "next" : "previous") + " favorite, " + (source || "unknown"))
     }
 
-    function playNextFavorite() {
-        playFavoriteByStep(1)
+    function playNextFavorite(source) {
+        playFavoriteByStep(1, source)
     }
 
-    function playPrevFavorite() {
-        playFavoriteByStep(-1)
+    function playPrevFavorite(source) {
+        playFavoriteByStep(-1, source)
     }
 
     // Short message at the bottom of the screen (see MessageBanner.qml)
@@ -1177,7 +1521,8 @@ ApplicationWindow {
         messageBanner.show(text)
     }
 
-    function stopPlayback() {
+    function stopPlayback(source) {
+        console.log("[Stream] stop requested from " + (source || "unknown"))
         player.stop()
         stallTimer.stop()
         reconnectDelay.stop()
@@ -1189,6 +1534,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        RadioApi.setOnlineListener(_retryIcons)
         // Sailplay: the lists for the car (favourites may already be loaded)
         _sailplayFavorites()
         _sailplayHistory()
@@ -1203,6 +1549,7 @@ ApplicationWindow {
             restoreLastStation(last)
             // Only if enabled in Settings - otherwise deliberately no autostart
             if (appSettingsInstance.autoplayLastStation) {
+                console.log("[Stream] play requested from app start: " + last.name)
                 player.play()
             }
         }
@@ -1210,6 +1557,7 @@ ApplicationWindow {
 
     function restoreLastStation(station) {
         station.name = RadioApi.cleanName(station.name)
+        _completeStation(station)
         currentStation = station
         currentTrackTitle = ""
         player.stop()
@@ -1228,6 +1576,8 @@ ApplicationWindow {
         id: uiLayer
         readonly property Item page: pageStack.currentPage
         anchors.centerIn: parent
+        // In landscape Silica moves the page by half the camera cutout
+        anchors.verticalCenterOffset: page ? page.anchors.verticalCenterOffset : 0
         width: page ? page.width : parent.width
         height: page ? page.height : parent.height
         rotation: page ? page.rotation : 0

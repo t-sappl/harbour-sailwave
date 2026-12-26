@@ -5,15 +5,16 @@ These files let Sailwave appear in the car with
 CarPlay / Android Auto for Sailfish OS): a browsable list of stations on the
 car screen, playback through Sailwave's existing MPRIS player.
 
-They are copied from Sailplay at commit
-`e29d1bf7d62b7689fab35667e97a76a4d9e246be` (21 Nov 2026), with one change
-(branch `sailplay-broadcast`): `SailplayProvider::sendSignal` broadcasts its
-signals instead of addressing them to the car's client name. The Sailjail
-D-Bus proxy (xdg-dbus-proxy) lets a sandboxed app broadcast, but drops
-signals addressed to another name unless an extra profile in
-`/etc/sailjail/permissions` allows them - a file the Jolla Store does not
-accept. Sailplay's client matches on sender, path and interface, so it needs
-no change:
+They are copied from Sailplay, unchanged, at commit
+`8eb021d200893e21b4141d3ad2a32d17f089e00b` (23 Dec 2026). Sailwave switches on
+one option of the provider: `SailplayProvider::setBroadcastSignals(true)`
+(Sailplay pull request 15, see `src/sailplaybridge.cpp`, called before
+`start()`). The provider then broadcasts its signals instead of addressing
+them to the car's client name. The Sailjail D-Bus proxy (xdg-dbus-proxy) lets
+a sandboxed app broadcast, but drops signals addressed to another name unless
+an extra profile in `/etc/sailjail/permissions` allows them - a file the Jolla
+Store does not accept. Sailplay's client matches on sender, path and
+interface, so it needs no change:
 
 | Here | In Sailplay |
 |---|---|
@@ -26,18 +27,15 @@ loads with `Q_INIT_RESOURCE`) are Sailwave's own (Sailplay's
 `.pri` takes the XML from an installed Sailplay or its source tree).
 
 The SDK is licensed GPL-3.0-or-later, like Sailwave (see `../LICENSE`).
-The same copy is used in Sailcast.
 
-`sailplaycontent.h/.cpp` come from the Sailplay change that adds presentation
-hints (images, playback status, tabs and split pages), commit
-`149a7100887490b59faea54b8e8d49dce6ac8f92`, merged into Sailplay as
-https://github.com/0312birdzhang/harbour-sailplay/pull/9. A car screen
-without that change ignores the hints and shows the plain lists.
+`sailplaycontent.h/.cpp` carry the presentation hints (images, playback
+status, tabs and split pages), Sailplay pull request 9 and later. A car screen
+without them ignores the hints and shows the plain lists.
 
-The broadcast of the signals is proposed to Sailplay as an option of the
-provider (https://github.com/0312birdzhang/harbour-sailplay/pull/15); once it
-is merged, this copy can go back to the unchanged files and switch the
-option on.
+Since 19 Dec 2026 the provider also answers `Browse` and `Search` of
+`Content1` directly (capability `content-reply`): the lists then go only to
+the car screen that asked. An older Sailplay asks with `Session1.Invoke` and
+gets the page as a broadcast signal, as before.
 
 To update: copy the same files from a newer Sailplay checkout and change
 the commit above. The contract is versioned (`org.sailplay.App1`,

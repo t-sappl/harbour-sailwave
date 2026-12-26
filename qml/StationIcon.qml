@@ -35,7 +35,7 @@ Item {
     // Logo sources come from StationLogo.js - the same logic CoverArtCache uses
     // for the lock screen image, so both always show the same logo.
     readonly property string resolvedHomepage: StationLogo.resolveHomepage(root.homepageUrl, root.homepageOverride)
-    readonly property string googleFaviconUrl: StationLogo.googleFaviconUrl(root.resolvedHomepage, 64)
+    readonly property string googleFaviconUrl: StationLogo.googleFaviconUrl(root.resolvedHomepage, 256)
 
     readonly property bool primaryUsable: root.faviconUrl.length > 0 && !appWindow.isIconUrlBroken(root.faviconUrl)
     // Google fallback only if allowed in the settings (privacy)
@@ -60,7 +60,22 @@ Item {
 
     // Level 3: letter avatar - only when there is no logo to show, NOT while
     // a logo is still loading (see the comment in the earlier versions: it
-    // flashed up on every page that shows a logo in a different size).
+    // flashed up on every page that shows a logo in a different size). On a
+    // weak network loading can take very long: after 2 s the avatar stands
+    // in until the logo arrives.
+    readonly property bool waitingForLogo: root.imageLoading && !root.imageReady
+    property bool slowLoading: false
+    onWaitingForLogoChanged: {
+        if (!waitingForLogo) {
+            slowLoading = false
+        }
+    }
+    readonly property bool avatarShown: !root.imageReady && (!root.imageLoading || root.slowLoading)
+    Timer {
+        interval: 2000
+        running: root.waitingForLogo && !root.slowLoading
+        onTriggered: root.slowLoading = true
+    }
 
     // (v128l) One look for every logo, on every ambience and on every album
     // cover - the tile brings its own contrast:
@@ -83,7 +98,7 @@ Item {
 
     Rectangle {
         // soft shadow, outside the clipped content
-        visible: root.shadow && (root.imageReady || (!root.imageLoading))
+        visible: root.shadow && (root.imageReady || root.avatarShown)
         x: 0
         y: Math.max(1, root.iconSize * 0.02)
         width: root.iconSize
@@ -159,7 +174,7 @@ Item {
     // draws the current content.
     property bool _layerOn: true
     readonly property string _shownState: root.activeUrl + "|" + root.imageReady + "|"
-                                          + root.hasTile + "|" + root.darkTile
+                                          + root.hasTile + "|" + root.darkTile + "|" + root.avatarShown
     on_ShownStateChanged: {
         root._layerOn = false
         relayerTimer.restart()
@@ -196,7 +211,7 @@ Item {
             anchors.fill: parent
             radius: width / 5
             color: paletteColor(root.stationName)
-            visible: !root.imageReady && !root.imageLoading
+            visible: root.avatarShown
 
             Label {
                 anchors.centerIn: parent
@@ -232,7 +247,7 @@ Item {
             visible: status === Image.Ready
             onStatusChanged: {
                 if (status === Image.Error && root.faviconUrl) {
-                    appWindow.markIconUrlBroken(root.faviconUrl)
+                    appWindow.iconLoadFailed(root.faviconUrl)
                 }
             }
         }
@@ -252,7 +267,7 @@ Item {
             visible: primaryImg.status !== Image.Ready && root.fallbackOk
             onStatusChanged: {
                 if (status === Image.Error && root.googleFaviconUrl) {
-                    appWindow.markIconUrlBroken(root.googleFaviconUrl)
+                    appWindow.iconLoadFailed(root.googleFaviconUrl)
                 }
             }
         }

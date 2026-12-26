@@ -60,26 +60,43 @@ MprisPlayer {
 
     onPlayRequested: {
         if (!appWindow.isPlaying && appWindow.currentStation) {
-            appWindow.togglePlayback()
+            // Not togglePlayback(): it would end a waiting reconnect
+            appWindow.startPlayback("MPRIS play")
         }
     }
     onPauseRequested: {
         if (appWindow.isPlaying) {
-            appWindow.togglePlayback()
+            appWindow.togglePlayback("MPRIS pause")
+        } else if (appWindow.reconnectPending) {
+            // Stream down, reconnect waiting: pause means "do not reconnect"
+            appWindow.cancelReconnect("MPRIS pause")
         }
+        // Already paused (call): nothing. Cars and headsets send "pause" by
+        // themselves when a call is answered - the radio has to come back.
     }
     // Next/previous favourite (headset, lock screen, car) - also while
     // paused: switching then starts the new station, like the cover action
-    onNextRequested: appWindow.playNextFavorite()
-    onPreviousRequested: appWindow.playPrevFavorite()
+    onNextRequested: appWindow.playNextFavorite("MPRIS")
+    onPreviousRequested: appWindow.playPrevFavorite("MPRIS")
     // Headset key (play/pause) while Sailwave is paused: Sailfish sends it
     // here even if another player (e.g. a podcast) is the one playing. The
     // key then means "pause that one", so Sailwave must not start itself.
     onPlayPauseRequested: {
         if (!appWindow.isPlaying && appWindow.pauseOtherPlayers() > 0) {
+            // A waiting reconnect would start Sailwave behind the other player
+            if (appWindow.reconnectPending) {
+                appWindow.cancelReconnect("MPRIS play/pause")
+            }
             return
         }
-        appWindow.togglePlayback()
+        // Not togglePlayback(): the lock screen shows "play" while a reconnect
+        // is waiting (the player is stopped then) and sends this request - the
+        // station has to start, not the reconnect to end
+        if (appWindow.isPlaying) {
+            appWindow.togglePlayback("MPRIS play/pause")
+        } else {
+            appWindow.startPlayback("MPRIS play/pause")
+        }
     }
-    onStopRequested: appWindow.stopPlayback()
+    onStopRequested: appWindow.stopPlayback("MPRIS stop")
 }

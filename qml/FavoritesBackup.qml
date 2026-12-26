@@ -11,8 +11,8 @@ import "RadioApi.js" as RadioApi
 //    and the file synced with WebDAV.
 //  - App data folder backups/favorites-<date>-<time>.json: the last 5
 //    states. At most one new state per hour (within the hour the newest is
-//    updated); always a new one before restoring and before deleting a
-//    group with its favourites.
+//    updated); always a new one before restoring and before deleting several
+//    favourites or a group with its favourites.
 //  - Manual backups (BackupPage) in Documents/Sailwave, next to the current
 //    file, told apart by the name: sailwave-backup-<YYYY-MM-DD_HHMM>.json and
 //    sailwave-playlist-<YYYY-MM-DD_HHMM>.m3u (they are never changed again).
@@ -45,7 +45,13 @@ Item {
     readonly property bool webdavAvailable: settings.webdavUse && settings.webdavUrl.length > 0
     // ... and every change is synced automatically
     readonly property bool webdavEnabled: webdavAvailable && settings.webdavAutoSync
+    // A request that belongs to the sync file is under way
     property bool syncing: false
+    // Changed again while syncing: upload once more afterwards
+    property bool _uploadAgain: false
+    // Data of the server file is being taken over (lookups in restore()):
+    // until it is written, the server still counts as changed
+    property bool _restoring: false
 
     // The server file was changed elsewhere: the user has to decide
     signal syncConflict()
@@ -84,7 +90,8 @@ Item {
     onWebdavEnabledChanged: if (webdavEnabled && _startChecked) syncNow(true)
 
     // reason / reasonDetail: why this state was saved (shown on the restore
-    // page): "restore", "delete-group" (detail: the group's name), "manual"
+    // page): "restore", "delete-group" (detail: the group's name),
+    // "delete-favorites", "manual"
     function buildData(reason, reasonDetail, withHistory) {
         var groupNames = {}
         var groups = []
@@ -137,6 +144,7 @@ Item {
     // must not replace the server file)
     function save(forceNewVersion, skipUpload, reason, reasonDetail) {
         saveTimer.stop()
+        keepEarlierFile()
         var text = JSON.stringify(buildData(reason, reasonDetail), null, 2)
         fileHelper.ensureDir(folder)
         var ok = fileHelper.writeText(jsonPath, text)
@@ -145,6 +153,33 @@ Item {
             upload(text)
         }
         return ok
+    }
+
+    // After a reinstallation the app data is gone, but Documents/Sailwave is
+    // still there. Before the first save the favourites file found there is
+    // copied to a saved backup (listed on the restore page) - otherwise the
+    // first new favourite would overwrite it.
+    function keepEarlierFile() {
+        settings.ensureLoaded()
+        if (settings.earlierFileChecked) {
+            return
+        }
+        settings.earlierFileChecked = true
+        if (versionFiles().length > 0 || !fileHelper.exists(jsonPath)) {
+            return
+        }
+        var data = readBackup(jsonPath)
+        if (!data || data.favorites.length === 0) {
+            return
+        }
+        var saved = new Date(data.savedAt)
+        var path = folder + "/sailwave-backup-" + fileStamp(isNaN(saved.getTime()) ? new Date() : saved) + ".json"
+        if (fileHelper.exists(path)) {
+            path = folder + "/sailwave-backup-" + fileStamp(new Date()) + ".json"
+        }
+        if (fileHelper.writeText(path, fileHelper.readText(jsonPath))) {
+            appWindow.showMessage(qsTr("The favorites of an earlier installation were kept. They can be restored under Backup and sync."))
+        }
     }
 
     // --- Backup states (versions) ---
@@ -380,36 +415,82 @@ Item {
     // mode "merge" (default, also used by the WebDAV conflict): missing
     // favourites and groups are added, nothing is deleted.
     // done(added): number of favourites added (merge) / restored (replace)
-    function restore(data, done, mode) {
+    // serverEtag: version of the server file the data came from ("" = none).
+    // Taken over only when the data is written: the lookups before take a
+    // while, and if the app is closed meanwhile, the next change must still
+    // end in a conflict instead of overwriting the server file.
+    // failed: called instead of done when the data could not be written (the
+    // user has been told then)
+    function restore(data, done, mode, serverEtag, failed) {
         var replace = mode === "replace"
-        save(true, true, "restore")
-        var groupNames = (data.groups || []).slice()
-                .sort(function(a, b) { return (a.order || 0) - (b.order || 0) })
-                .map(function(g) { return g.name })
-        var favs = data.favorites.slice()
-                .sort(function(a, b) { return (a.order || 0) - (b.order || 0) })
+        var run = _serverRun
+        function fail() {
+            appWindow.showMessage(qsTr("Not all data could be saved"))
+            if (failed) failed()
+        }
+        var groupNames = []
         var entries = []
         var uuids = []
-        for (var i = 0; i < favs.length; i++) {
-            var f = favs[i]
-            entries.push({ station: f, groupName: f.group || "" })
-            if (f.stationuuid && (replace || !store.isFavorite(f.url))) {
-                uuids.push(f.stationuuid)
-            }
-        }
-        function finish() {
-            var count = 0
-            if (replace) {
-                store.replaceAll(entries, groupNames)
-                count = entries.length
-            } else {
-                count = store.addMany(entries, groupNames)
-            }
-            // Track history of the backup is always added (never deleted)
-            if (data.trackHistory && data.trackHistory.length > 0) {
-                if (appWindow.persistentState.importTrackHistory(data.trackHistory) > 0) {
-                    appWindow.trackHistoryUpdated()
+        var prepared = false
+        try {
+            save(true, true, "restore")
+            groupNames = (data.groups || []).slice()
+                    .sort(function(a, b) { return (a.order || 0) - (b.order || 0) })
+                    .map(function(g) { return g.name })
+            var favs = data.favorites.slice()
+                    .sort(function(a, b) { return (a.order || 0) - (b.order || 0) })
+            for (var i = 0; i < favs.length; i++) {
+                var f = favs[i]
+                entries.push({ station: f, groupName: f.group || "" })
+                if (f.stationuuid && (replace || !store.isFavorite(f.url))) {
+                    uuids.push(f.stationuuid)
                 }
+            }
+            prepared = true
+        } finally {
+            if (!prepared) fail()
+        }
+        // From here on finish() ends it, whatever happens
+        if (serverEtag) _restoring = true
+        var finished = false
+        var limit = null
+        function finish() {
+            // An answer after the time limit comes too late
+            if (finished) return
+            finished = true
+            if (limit) limit.destroy()
+            var count = 0
+            // Another account since then: the data still counts, its version
+            // on the old server does not
+            var sameServer = !!serverEtag && run === _serverRun
+            var written = false
+            try {
+                // Both throw if the data was not written
+                if (replace) {
+                    store.replaceAll(entries, groupNames)
+                    count = entries.length
+                } else {
+                    count = store.addMany(entries, groupNames)
+                }
+                // Only now: otherwise the next upload would replace the
+                // server file although its data is not here
+                if (sameServer) {
+                    settings.webdavEtag = serverEtag
+                    settings.webdavPending = true
+                    // Uploads the result, also if nothing has changed
+                    saveTimer.restart()
+                }
+                // Track history of the backup is always added (never deleted)
+                if (data.trackHistory && data.trackHistory.length > 0) {
+                    if (appWindow.persistentState.importTrackHistory(data.trackHistory) > 0) {
+                        appWindow.trackHistoryUpdated()
+                    }
+                }
+                written = true
+            } finally {
+                // Only now: a waiting manual backup starts right away
+                if (sameServer) _restoring = false
+                if (!written) fail()
             }
             if (done) done(count)
         }
@@ -435,7 +516,11 @@ Item {
                 bitrate: fresh.bitrate || 0
             }
         }
+        // The requests have no time limit of their own (e.g. network changed)
+        limit = restoreLimit.createObject(backup)
+        limit.triggered.connect(finish)
         RadioApi.requestByUuids(uuids, appWindow.apiUserAgent, function(list) {
+            if (finished) return
             if (!list) {
                 finish()
                 return
@@ -460,6 +545,7 @@ Item {
             // country. Group and position of the entry stay.
             RadioApi.findReplacements(lost.map(function(e) { return e.station }),
                                       appWindow.apiUserAgent, 60, function(found) {
+                if (finished) return
                 var taken = {}
                 for (var m = 0; m < lost.length; m++) {
                     var r = found[m]
@@ -472,6 +558,12 @@ Item {
                 finish()
             })
         })
+    }
+
+    // Then the saved data of the backup is used as it is
+    Component {
+        id: restoreLimit
+        Timer { interval: 90000; running: true }
     }
 
     // --- Manual backups (BackupPage) ---
@@ -566,18 +658,24 @@ Item {
     // one used for syncing). An explicit action: overwrites the server file
     // without a conflict check. done(ok, status)
     function backupToWebdav(format, done) {
+        var isSyncFile = format !== "m3u"
+        // Not in the middle of a sync of the same file
+        if (isSyncFile && (syncing || _restoring)) {
+            _whenIdle.push(function() { backupToWebdav(format, done) })
+            return
+        }
         var text = backupText(format)
-        var file = format === "m3u" ? remoteFolder() + "sailwave-favorites.m3u" : remoteFile()
+        var file = isSyncFile ? remoteFile() : remoteFolder() + "sailwave-favorites.m3u"
+        if (isSyncFile) syncing = true
         function putFile() {
             dav("PUT", file, text, function(status, body, etag) {
                 var ok = status >= 200 && status < 300
-                if (ok && format !== "m3u") {
-                    settings.webdavPending = false
-                    if (etag.length > 0) {
-                        settings.webdavEtag = etag
-                    } else {
-                        dav("HEAD", remoteFile(), "", function(s, b, e) { if (s === 200 && e) settings.webdavEtag = e })
-                    }
+                if (isSyncFile && ok) {
+                    _uploaded(etag)
+                } else if (isSyncFile) {
+                    // A change saved meanwhile waits for the next sync
+                    _uploadAgain = false
+                    syncing = false
                 }
                 done(ok, status)
             })
@@ -626,11 +724,33 @@ Item {
     // start would be sent without a password
     property var _waiting: []
 
+    property var _refused: []
+    Timer {
+        id: refusedTimer
+        interval: 1
+        onTriggered: {
+            var calls = backup._refused
+            backup._refused = []
+            for (var i = 0; i < calls.length; i++) {
+                if (calls[i]) calls[i](401, "", "", "")
+            }
+        }
+    }
+
     function dav(method, url, body, callback) {
         if (!settings.webdavPasswordReady) {
             _waiting.push([method, url, body, callback])
             // Not read yet (only read when needed, see AppSettings)
             settings.ensurePasswordLoaded()
+            return
+        }
+        if (settings.webdavPasswordUnreadable) {
+            // Stored, but Sailfish Secrets did not give it out: not to the
+            // server with an empty password. Answered as "sign-in failed"
+            // (the settings page says why); the next request may work.
+            settings.retryPassword()
+            _refused.push(callback)
+            refusedTimer.restart()
             return
         }
         _requestId++
@@ -683,28 +803,125 @@ Item {
         })
     }
 
-    function failSync(status) {
+    // Raised with every change of server or user: restore() compares it
+    property int _serverRun: 0
+
+    // Another server or user, or the account is removed: answers of requests
+    // still under way belong to the old one and are dropped (they would store
+    // its ETag, ask about a conflict or go on with the new address)
+    signal requestsForgotten()
+    function forgetRequests() {
+        _serverRun++
+        _handlers = ({})
+        _waiting = []
+        _refused = []
+        _whenIdle = []
+        _uploadAgain = false
+        _decided = false
+        _restoring = false
         syncing = false
+        requestsForgotten()
+    }
+
+    // "Remove account": the access data and the sync state on this device, at
+    // once; the server keeps its file
+    function removeAccount() {
+        forgetRequests()
+        settings.webdavUrl = ""
+        settings.webdavUser = ""
+        settings.removeWebdavPassword()
+        settings.webdavEtag = ""
+        settings.webdavPending = false
+        settings.webdavLastSync = ""
+    }
+
+    function isRedirect(status) {
+        return status >= 300 && status < 400
+    }
+
+    // For all pages that show the result of a request (see webdavclient.cpp)
+    function redirectText() {
+        return qsTr("The server redirects to another address. Please enter that address (usually with https) as the WebDAV URL.")
+    }
+
+    // Actions waiting until no sync is running and no server file is being
+    // taken over
+    property var _whenIdle: []
+    onSyncingChanged: _runWaiting()
+    on_RestoringChanged: _runWaiting()
+    function _runWaiting() {
+        if (!syncing && !_restoring && _whenIdle.length > 0) {
+            var calls = _whenIdle
+            var next = calls.shift()
+            _whenIdle = calls
+            next()
+        }
+    }
+
+    // The sync file is on the server. Changed again meanwhile: once more
+    // with the current state (only after the new ETag is known, otherwise
+    // the app would see its own upload as a conflict).
+    function _uploaded(etag) {
+        function finish(newEtag) {
+            if (newEtag) settings.webdavEtag = newEtag
+            settings.webdavLastSync = String(Date.now())
+            var again = _uploadAgain
+            _uploadAgain = false
+            settings.webdavPending = again
+            syncing = false
+            if (again) upload(JSON.stringify(buildData(), null, 2))
+        }
+        if (etag.length > 0) {
+            finish(etag)
+        } else {
+            dav("HEAD", remoteFile(), "", function(s, b, e) { finish(s === 200 ? e : "") })
+        }
+    }
+
+    function failSync(status) {
+        _uploadAgain = false
         settings.webdavPending = true
-        appWindow.showMessage(status === 401 || status === 403
+        syncing = false
+        appWindow.showMessage(isRedirect(status) ? redirectText()
+                              : status === 401 || status === 403
                               ? qsTr("WebDAV sign-in failed")
                               : qsTr("Favorites could not be synced, trying again later"))
     }
 
+    // The user has just decided about the server file, but the server names no
+    // version of it (no ETag, no Last-Modified): the next upload does not ask
+    // once more
+    property bool _decided: false
+
     // After every local save: upload, unless the server file changed since
     // the last sync (then the user decides)
     function upload(text) {
-        if (!webdavEnabled) return
+        // Until the server has it (the app may be closed before that). Also
+        // while the automatic sync is off: uploaded when it is switched on.
+        // or WebDAV as a whole
+        if (settings.webdavUrl.length > 0) settings.webdavPending = true
         if (syncing) {
-            settings.webdavPending = true
+            _uploadAgain = true
             return
         }
+        if (!webdavEnabled) {
+            // A decision only counts for the upload right after it
+            _decided = false
+            return
+        }
+        // restore() uploads at its end
+        if (_restoring) return
         syncing = true
         dav("HEAD", remoteFile(), "", function(status, body, etag) {
+            var decided = _decided && etag.length === 0
+            _decided = false
             if (status === 200) {
-                if (settings.webdavEtag.length === 0 || etag !== settings.webdavEtag) {
+                if (!decided && (settings.webdavEtag.length === 0 || etag !== settings.webdavEtag)) {
+                    _uploadAgain = false
                     syncing = false
-                    syncConflict()
+                    // A waiting manual backup has just started: it replaces
+                    // the server file, nothing to decide any more
+                    if (!syncing) syncConflict()
                     return
                 }
                 put(text)
@@ -720,13 +937,7 @@ Item {
     function put(text) {
         dav("PUT", remoteFile(), text, function(status, body, etag) {
             if (status >= 200 && status < 300) {
-                syncing = false
-                settings.webdavPending = false
-                if (etag.length > 0) {
-                    settings.webdavEtag = etag
-                } else {
-                    dav("HEAD", remoteFile(), "", function(s, b, e) { if (s === 200 && e) settings.webdavEtag = e })
-                }
+                _uploaded(etag)
             } else {
                 failSync(status)
             }
@@ -736,21 +947,29 @@ Item {
     // At start, from "Sync now" and after a successful connection test.
     // quiet: no message when everything is up to date
     function syncNow(quiet) {
-        if (!webdavEnabled || syncing) return
+        if (!webdavEnabled || syncing || _restoring) return
+        syncing = true
         dav("HEAD", remoteFile(), "", function(status, body, etag) {
+            // A change saved meanwhile is marked as pending, the upload
+            // below takes the current state
+            _uploadAgain = false
+            syncing = false
             if (status === 404) {
                 upload(JSON.stringify(buildData(), null, 2))
             } else if (status === 200) {
                 if (settings.webdavEtag.length > 0 && etag === settings.webdavEtag) {
                     if (settings.webdavPending) {
                         upload(JSON.stringify(buildData(), null, 2))
-                    } else if (!quiet) {
-                        appWindow.showMessage(qsTr("Favorites are up to date"))
+                    } else {
+                        settings.webdavLastSync = String(Date.now())
+                        if (!quiet) {
+                            appWindow.showMessage(qsTr("Favorites are up to date"))
+                        }
                     }
-                } else {
+                } else if (!syncing) {
                     syncConflict()
                 }
-            } else if (!quiet || status === 401 || status === 403) {
+            } else if (!quiet || status === 401 || status === 403 || isRedirect(status)) {
                 failSync(status)
             }
         })
@@ -760,22 +979,39 @@ Item {
     function resolveMerge() {
         syncing = true
         dav("GET", remoteFile(), "", function(status, body, etag) {
-            syncing = false
             if (status !== 200) {
                 failSync(status)
                 return
             }
             var data = null
             try { data = JSON.parse(body) } catch (e) { data = null }
-            if (!data || data.format !== "sailwave-favorites" || !Array.isArray(data.favorites)) {
+            data = sanitizeBackup(data)
+            if (!data) {
+                syncing = false
                 appWindow.showMessage(qsTr("The file on the server is not a Sailwave favorites file"))
                 return
             }
-            // The merged state is then uploaded over exactly this version
-            settings.webdavEtag = etag
+            // First _restoring (restore() ends it), then syncing: in between a
+            // waiting manual backup would start and replace the server file.
+            // Without an ETag restore() does not touch the flag, it ends below,
+            // also after an error (otherwise nothing is uploaded any more)
+            _restoring = true
+            syncing = false
+            var run = _serverRun
+            function release() {
+                if (run === _serverRun) _restoring = false
+            }
+            // The merged state is then uploaded over exactly this version -
+            // also if nothing was added (this device may have more)
             restore(data, function(added) {
                 appWindow.showMessage(qsTr("%n favorite(s) added from the server", "", added))
-            })
+                // Only for the merged state, not for a change saved before it
+                if (run === _serverRun) {
+                    _decided = etag.length === 0
+                    _restoring = false
+                }
+                save(false)
+            }, "merge", etag, release)
         })
     }
 
@@ -786,6 +1022,7 @@ Item {
         dav("HEAD", remoteFile(), "", function(status, body, etag) {
             syncing = false
             settings.webdavEtag = status === 200 ? etag : ""
+            _decided = status === 200 && etag.length === 0
             upload(JSON.stringify(buildData(), null, 2))
         })
     }

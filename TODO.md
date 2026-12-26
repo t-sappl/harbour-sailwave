@@ -17,7 +17,40 @@ Open items and plans. Architecture and design decisions are in [`DESIGN.md`](DES
 - [x] **App icon:** more depth, no rim (see DESIGN 10)
 - [x] **English plural forms:** new `translations/harbour-sailwave-radio-en.ts` ("1 favorite / 2 favorites"); the other languages already had them since 1.0
 
-## Version 1.2.1 – bugfix (build 133, all tests OK, ready to publish)
+## Sailplay car screen and stream fixes (PR #2 by Boris Solodki, test build – not released)
+
+- [x] Car screen with Sailplay: Favorites (with groups), Station history, search; tap plays (`src/sailplaybridge.*`, `sailplay-sdk/`, DESIGN 10f)
+- [x] Stream fixes from the PR: resume by the system (call, car announcement) joins the live stream again; reconnects reopen the stream after 2/4/6 s; a paused stream that fails does not start playing again (DESIGN 9)
+- [x] SDK files replaced by the unchanged ones from Sailplay (23 Dec 2026) with `setBroadcastSignals(true)`
+- [x] Test build: PRIVACY section, README line, test cases in TEST-PROTOCOL section 51
+- [x] Car search finds stations of the station history by tag too (tags are stored with the history, DESIGN 10f)
+- [x] Fixes of the full code review of 25 Dec 2026 (sync, reconnect, search order, privacy texts, plain text; DESIGN 9 "Review fixes")
+- [x] Second review (only these fixes): call and sleep timer, pending changes with the sync off, needless conflict pages, retries after early stream ends
+- [x] Known small issues from the reviews (reconnect can be cancelled, "playing" mark in the car by address, timeouts for the Nextcloud poll and for restoring, unreadable WebDAV password, backup state before deleting several favorites, unique group names, complete data for new favorites, advanced search, tracks by station id, row heights, logos after being offline, dead code)
+- [x] **Third 1.2.2 test build** (review of the second build and UI review): lock screen "play" during a reconnect, logos after flight mode, merge with a waiting backup, fold arrows, quick search by popularity, track history without jumping, player bar, "Popular genres", station info layout, settings, backup and about pages, sharper logos. Device tests: section 54
+- [x] **Review of the third build** (2 medium, 7 low): fixed in the fourth 1.2.2 test build, tests 54.20–54.24 (servers without ETag only partly, see below)
+- [x] **Fifth 1.2.2 test build** (review of the fourth build, UI review round 4): "Remove account" at once also during a sync, servers without ETag, older titles from a merge, track history sorted and at the top before it is opened, player panel in landscape, station announcements, station info (arrows, star, "More" with a large font), day of older titles, no cover of the previous song, "latin". Device tests: 54.20, 54.21, 54.24 to 54.35
+- [x] **Review of the fifth build** (8 findings, 2 of them new in the track history): fixed in the sixth 1.2.2 test build, tests 54.36–54.39
+- [x] **Review and screenshots of the sixth build** (9 points): fixed for the seventh 1.2.2 test build, tests 54.34, 54.38, 54.40 to 54.43
+- Not planned: false conflict when the request right after an upload fails on a server without ETag (rare, nothing is lost)
+- [x] **Eighth 1.2.2 test build:** playback watchdog (sound gone while the player reports "playing", DESIGN 9) and round play button on the station info page. Device tests: section 56
+- [x] **Ninth 1.2.2 test build:** streams that stay "Stalled" but play are no longer reconnected (ORF Ö3, DESIGN 9); letters while a logo loads slowly. Device tests: 56.18 and section 57
+- [ ] Nothing on the screen shows that a stream is buffering or being reconnected (`isBuffering` is not used anywhere): decide whether the play button gets a busy indicator
+- [x] **Review of the seventh build** (2 minor findings), fixed in the tenth 1.2.2 test build:
+  - Track history: the choice "opened/closed by hand" is forgotten where the station disappears (deleted, cleared, or gone and back while the page is not visible)
+  - "Merge both" on a server that names no version: uploads are no longer blocked after an error while adding the stations
+- [x] **Review of the ninth build:** earlier hangs no longer count after 30 s of good playback. Tests of the tenth build: 57.10, 57.11 and section 58
+- [x] **Eleventh 1.2.2 test build:** after a database error while restoring or merging, the server file is no longer replaced without asking, and a message is shown. Tests 58.6 to 58.10
+- [ ] Chum: spec block (with AI rating) and `_service` are prepared, screenshots renewed. Still open: trial build in the own OBS project after the 1.2.2 tag, submit to `chum:testing`, line in the README after acceptance
+- [ ] Idea for a later version: when the listed logo of a favorite is too small (e.g. 32 px), look for a larger one on the station's website (`apple-touch-icon`, `icon` with sizes) and store the result. Contacts the station's website directly: update PRIVACY.md, README and "Data sources". Not Google for all small logos: it only knows the domain, so stations of a broadcaster would get the broadcaster's logo
+- [ ] Later, low: favorites page rebuilt during a drag; answers arriving after the restore/backup page was closed; duplicate servers in `ServerPool`; D-Bus polling while idle
+- [ ] **Tests on the device** (sections 51 to 54 and 56 to 58: stream scenarios first, then Sailplay on the phone with the SDK client, then a car if one is available)
+- [x] **Decision (26 Dec 2026):** the car screen ships without the "experimental" label. 51.1–51.25 are still wanted before the release; the car tests 51.26–51.31 are not required
+- [ ] PR answered on 26 Dec 2026; test build to its author for a test in the car
+- [ ] Release as 1.2.2 (version set in the test build of 25 Dec 2026): the commits of the PR stay as they are, own changes on top, so the PR shows as merged
+- [ ] Later: the car list shows the stored favicon of a favourite; a dead one gives the initial (see "refresh favicon" idea in 1.2.1)
+
+## Version 1.2.1 – bugfix – released (15 Nov 2026)
 
 - [x] **No sound after resuming** (GitHub report on 1.1: after several hours with many pauses the app showed "playing" without sound until a restart): resuming now reconnects the stream (see DESIGN 9). Tests: section 50. Ask the reporter whether 1.2.1 fixes it.
 - [x] **Favorites repair a dead logo** with the current logo and homepage from radio-browser.info – only when the stored logo does not load (dead favicon of ORF Radio Kärnten). Tests: section 50.
@@ -26,8 +59,9 @@ Open items and plans. Architecture and design decisions are in [`DESIGN.md`](DES
 - [x] **Empty light logo tile** in the start page rows for ROCK RADIO SI (dead favicon, Google fallback works in "Last heard", player bar, station info). Log of 131: logic right, the layer for the rounded corners kept an old frame; build 132 rebuilds the layer when the logo changes (test 50.23 OK). Diagnosis removed in build 133.
 - [x] **Favorites page: localized country names** (the row lacked the `countrycode` role, the English name of radio-browser was shown). Role pattern of 127b checked on the favorites page and the track history: otherwise fine.
 - [x] **Hint for WebDAV over http** under the URL (password and backups readable on the way).
-- [ ] **Release:** Harbour check done with the tests (50.12); OpenRepos, then commit/tag/push, Jolla Store; answer the GitHub report.
-- [ ] Later, only if the problem comes back: watchdog "playing but position does not advance" (check on the device first whether `position` advances for streams).
+- [x] **Release** (15 Nov 2026)
+- [ ] Answer the GitHub report about the missing sound, if not done yet
+- [x] Watchdog "playing but position does not advance" (the problem came back; 1.2.2, see below)
 
 ## Version 1.2 – released (13 Nov 2026)
 
@@ -49,16 +83,16 @@ OpenRepos, GitHub release `v1.2`, Jolla Store submitted. Tests: TEST-PROTOCOL se
 
 ### Done for the release (kept for reference)
 
-- [ ] **Built in 128: Nextcloud sign-in in the browser (Login Flow v2)** for WebDAV (`src/nextcloudlogin.*`, button in Settings → Backup and sync). Tests: section 46 (all passed on the device, 128c).
-- [ ] **Built in 128d: start page header without a jump** (header grows after the start, `_topPinned`). Tests: section 47 (passed on the device).
-- [ ] **Built in 128e: design alignment with Sailcast 293** (ActionPill instead of Button, Nextcloud wait state, MessageBanner, RingHint backing). Tests: section 48.
-- [ ] **Built in 128h: station logos as tiles that work on every ambience and cover** (list, cover badge, lock screen). Tests: section 49.
-- [ ] **Device tests still open:** 41.1–41.13 (history in the backup, lost stations).
+- [x] **Built in 128: Nextcloud sign-in in the browser (Login Flow v2)** for WebDAV (`src/nextcloudlogin.*`, button in Settings → Backup and sync). Tests: section 46 (all passed on the device, 128c).
+- [x] **Built in 128d: start page header without a jump** (header grows after the start, `_topPinned`). Tests: section 47 (passed on the device).
+- [x] **Built in 128e: design alignment with Sailcast 293** (ActionPill instead of Button, Nextcloud wait state, MessageBanner, RingHint backing). Tests: section 48.
+- [x] **Built in 128h: station logos as tiles that work on every ambience and cover** (list, cover badge, lock screen). Tests: section 49.
+- [x] **Device tests** 41.1–41.13 (history in the backup, lost stations).
 - [x] **Harbour check (11 Nov, build 128d, all three architectures OK):** `Secrets` permission, `Sailfish.Share`, `Nemo.DBus` (spec has no `Requires` for it, as in Sailcast)
-- [ ] **README screenshot** `screenshots/landscape-tiles.png` (from Thomas; the README links it, the file is missing)
+- [x] **README screenshot** `screenshots/landscape-tiles.png`
 - [x] **STORE.md, README, PRIVACY** brought up to the state of build 128d (11 Nov); the sentence about the headset key was removed (untested, Sailfish routes the key).
-- [ ] **Final check:** version 1.2 in spec and `appVersion` (equal), translations de/es/fr complete, CHANGELOG and `%changelog` complete
-- [ ] **Release:** upload to OpenRepos, then Thomas commits, tags and pushes; then submit to the Jolla Store (1.1.1 is already submitted there with its known errors)
+- [x] **Final check:** version 1.2 in spec and `appVersion` (equal), translations de/es/fr complete, CHANGELOG and `%changelog` complete
+- [x] **Release** (13 Nov 2026)
 - [ ] (optional, device) mini-player marquee start; second blind round with screenshots (broken favourite with "Find alternative", first start without favourites, running sleep timer, selected filter chip, bottom of Settings, backup dialog, info page with tags)
 - [ ] **Watch:** header fault (root cause unknown; if it comes back: what was done just before, `journalctl -b | grep "Sailwave scroll"`); empty rows after the start (cause not confirmed, test 45; `FavoritesPage` and `TrackHistoryPage` checked in 1.2.1)
 
@@ -68,11 +102,11 @@ OpenRepos, GitHub release `v1.2`, Jolla Store submitted. Tests: TEST-PROTOCOL se
 
 - [ ] Create the track history and advanced search pages only at the first swipe (about 210 ms less at start-up); only after the header fault stays away
 - [ ] Rest of the performance list: large radio-browser responses (parsing up to ~100 ms on the UI thread: request fewer fields/rows), the extra scoring run triggered by `onOrderFrozenChanged`, measure start-up before/after (QML profiler, test 21.6)
-- [ ] Advanced search: review the search logic from experience – how genre, language and country filters are combined, "All genres/languages must match", sorting (needs Thomas' experience)
+- [ ] Advanced search: review the search logic from experience – how genre, language and country filters are combined, "All genres/languages must match", sorting (needs observations from daily use)
 - [ ] Corrections to radio-browser.info (station data such as homepage, logo): first find out why Shortwave removed this feature and how to confirm and check the data
 - [ ] Start page: station history lists favourites too (a favourite can show up in its group and in the history) – decide after some use; the sections (groups, history, top stations) look alike
 - [ ] Play stations directly on the favourites page (needs another way to show playback there)
-- [ ] From the code review, on purpose not done: request timeouts (no timer in the JS library), warning for WebDAV redirects (the http hint is in 1.2.1), scrolling when a filter section collapses, the low-priority list in REVIEW-121.md
+- [ ] From the code review, on purpose not done: request timeouts for searches (no timer in the JS library), scrolling when a filter section collapses, the low-priority list in REVIEW-121.md
 
 ### Usability update 1.2 – details
 

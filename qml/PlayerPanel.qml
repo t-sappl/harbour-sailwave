@@ -73,21 +73,7 @@ Rectangle {
     }
 
     function toggleFavorite() {
-        var st = appWindow.currentStation
-        if (!st) {
-            return
-        }
-        appWindow.favoritesStore.toggle({
-            name: st.name || "",
-            url: st.url || st.url_resolved || "",
-            stationuuid: st.stationuuid || "",
-            favicon: st.favicon || "",
-            country: st.country || "",
-            codec: st.codec || "",
-            bitrate: st.bitrate || 0,
-            votes: st.votes || 0,
-            homepage: st.homepage || ""
-        })
+        appWindow.toggleCurrentFavorite()
         isCurrentFavorite = checkIsFavorite()
     }
 
@@ -263,6 +249,7 @@ Rectangle {
                     Label {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
                         text: panel.hasStation ? appWindow.currentStation.name : ""
                         font.pixelSize: Theme.fontSizeMedium
                         font.bold: true
@@ -273,8 +260,9 @@ Rectangle {
                     Label {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
                         text: appWindow.currentTrackDisplay ? appWindow.currentTrackDisplay
-                              : (appWindow.currentStation ? (appWindow.currentStation.country || "") : "")
+                              : appWindow.currentCountry
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.secondaryColor
                         wrapMode: Text.Wrap
@@ -311,15 +299,15 @@ Rectangle {
                     scale: 1.2
                     enabled: appWindow.canPlayNextFavorite
                     opacity: enabled ? 1.0 : 0.4
-                    onClicked: appWindow.playPrevFavorite()
+                    onClicked: appWindow.playPrevFavorite("player panel")
                 }
 
                 IconButton {
                     id: playButton
                     anchors.verticalCenter: parent.verticalCenter
-                    icon.source: appWindow.isPlaying ? "image://theme/icon-l-pause" : "image://theme/icon-l-play"
+                    icon.source: appWindow.playbackWanted ? "image://theme/icon-l-pause" : "image://theme/icon-l-play"
                     enabled: panel.hasStation
-                    onClicked: appWindow.togglePlayback()
+                    onClicked: appWindow.togglePlayback("player panel")
                 }
 
                 IconButton {
@@ -329,7 +317,7 @@ Rectangle {
                     scale: 1.2
                     enabled: appWindow.canPlayNextFavorite
                     opacity: enabled ? 1.0 : 0.4
-                    onClicked: appWindow.playNextFavorite()
+                    onClicked: appWindow.playNextFavorite("player panel")
                 }
 
                 // Sleep timer: moon drawn like in the PlayerBar

@@ -217,7 +217,7 @@ Page {
                         codec: s.codec, bitrate: s.bitrate, stationuuid: s.stationuuid,
                         favicon: s.favicon, homepage: s.homepage, tags: s.tags,
                         language: s.language, countrycode: s.countrycode
-                    })
+                    }, "last heard")
                 }
 
                 StationIcon {
@@ -248,6 +248,7 @@ Page {
                     }
                     Label {
                         width: parent.width
+                        textFormat: Text.PlainText
                         text: page.lastHeard ? RadioApi.displayName(page.lastHeard.name) : ""
                         truncationMode: TruncationMode.Fade
                         color: lastHeardItem.highlighted ? Theme.highlightColor : Theme.primaryColor
@@ -434,6 +435,7 @@ Page {
                         Label {
                             id: sectionTitle
                             anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.PlainText
                             text: model.headerTitle || ""
                             color: headerItem.highlighted ? Theme.primaryColor : Theme.highlightColor
                             truncationMode: TruncationMode.Fade
@@ -1232,7 +1234,7 @@ Page {
         for (var i = 0; i < history.length && fresh.length < 5; i++) {
             var item = history[i]
             // Favourites are included: the history shows what was played
-            // last, whether it is a favourite or not (wish Thomas, v79)
+            // last, whether it is a favourite or not (v79)
             if (item.url && !seenUrls[item.url]) {
                 seenUrls[item.url] = true
                 fresh.push(item)
@@ -1351,7 +1353,7 @@ Page {
 
     // Top stations never show a favourite. A station of the shown station
     // history is removed only while the order is not frozen: a top station
-    // that was just played stays where it is (wish Thomas) and moves to the
+    // that was just played stays where it is and moves to the
     // station history only once the page is off screen (see orderFrozen).
     function pruneTopStations() {
         var hist = {}
@@ -1648,11 +1650,11 @@ Page {
             if (topCountry && topLanguage) {
                 queries.push(apiBase + "search?countrycode=" + encodeURIComponent(topCountry.toUpperCase())
                              + "&language=" + encodeURIComponent(topLanguage)
-                             + "&limit=200&hidebroken=true")
+                             + "&order=clickcount&reverse=true&limit=200&hidebroken=true")
             }
             if (topTag) {
                 queries.push(apiBase + "search?tag=" + encodeURIComponent(topTag)
-                             + "&limit=200&hidebroken=true")
+                             + "&order=clickcount&reverse=true&limit=200&hidebroken=true")
             }
         }
         return queries
@@ -1933,13 +1935,14 @@ Page {
         }
     }
 
-    // Order of the quick search results: A-Z, then grouped by how the name
-    // matches the phrase (RadioApi.groupByNameMatch - starts with / contains
-    // / rest). Before, everything was A-Z only, so "Radio si" did not bring
-    // Radio SI to the top.
+    // Order of the quick search results: grouped by how the name matches the
+    // phrase (RadioApi.groupByNameMatch - starts with / contains / rest), the
+    // most popular first within a group. A-Z inside the groups pushed the
+    // well-known stations far down for common words ("radio").
     function rankSearchResults(list, phrase) {
         var sorted = list.slice().sort(function(a, b) {
-            return String(a.name || "").localeCompare(String(b.name || ""))
+            var d = RadioApi.popularity(b) - RadioApi.popularity(a)
+            return d !== 0 ? d : String(a.name || "").localeCompare(String(b.name || ""))
         })
         return RadioApi.groupByNameMatch(sorted, phrase)
     }
@@ -2000,10 +2003,11 @@ Page {
         busy.running = true
 
         var urls = []
-        // Only query valid text/tag search fields
+        // Only query valid text/tag search fields. Always with an order: the
+        // API sorts by name otherwise, and the limit would cut off the popular ones
         var fields = ["name", "tag"]
         for (var i = 0; i < fields.length; i++) {
-            urls.push(apiBase + "search?" + fields[i] + "=" + encodeURIComponent(anchor) + "&limit=100&hidebroken=true")
+            urls.push(apiBase + "search?" + fields[i] + "=" + encodeURIComponent(anchor) + "&order=clickcount&reverse=true&limit=100&hidebroken=true")
         }
         // Several words: also the whole phrase as part of the name. The
         // longest word alone ("radio" for "radio kä") returns only the 100
@@ -2012,7 +2016,7 @@ Page {
         // "kärnten" was complete. radio-browser's name search matches the
         // phrase anywhere in the name, so "radio kä" finds it right away.
         if (tokens.length > 1) {
-            urls.push(apiBase + "search?name=" + encodeURIComponent(tokens.join(" ")) + "&limit=100&hidebroken=true")
+            urls.push(apiBase + "search?name=" + encodeURIComponent(tokens.join(" ")) + "&order=clickcount&reverse=true&limit=100&hidebroken=true")
         }
 
         RadioApi.fetchAll(urls, appWindow.apiUserAgent,

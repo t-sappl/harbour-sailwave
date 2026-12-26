@@ -68,7 +68,7 @@ Page {
         for (var key in fav) {
             st[key] = fav[key]
         }
-        appWindow.playStation(st)
+        appWindow.playStation(st, "favorite tiles")
     }
 
     // Width left for the tiles (left of the player panel in landscape)
@@ -122,6 +122,7 @@ Page {
 
                     SectionHeader {
                         visible: modelData.name.length > 0
+                        textFormat: Text.PlainText
                         text: modelData.name
                     }
 
@@ -183,6 +184,7 @@ Page {
                                     x: Theme.paddingMedium
                                     width: parent.width - 2 * Theme.paddingMedium
                                     horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.PlainText
                                     text: tile.fav.name
                                     font.pixelSize: Theme.fontSizeSmall
                                     font.bold: tile.playing

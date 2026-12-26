@@ -44,8 +44,8 @@
         <translation>Remerciements</translation>
     </message>
     <message>
-        <source>Station data: the community database %1. Covers and genres: iTunes Search API. Logos: the stations&apos; websites. What is sent to whom can be checked and switched off in the settings under Privacy.</source>
-        <translation>Données des stations : la base de données communautaire %1. Pochettes et genres : API iTunes Search. Logos : les sites web des stations. Ce qui est envoyé à qui peut être vérifié et désactivé dans les réglages, sous Confidentialité.</translation>
+        <source>Station data: the community database %1. Covers and genres: iTunes Search API. Logos: the stations&apos; websites, missing ones from Google. What is sent to whom can be checked and switched off in the settings under Privacy.</source>
+        <translation>Données des stations : la base de données communautaire %1. Pochettes et genres : API iTunes Search. Logos : les sites web des stations, à défaut Google. Ce qui est envoyé à qui peut être vérifié et désactivé dans les réglages, sous Confidentialité.</translation>
     </message>
     <message>
         <source>Development</source>
@@ -54,6 +54,18 @@
     <message>
         <source>Developed with the assistance of an AI model (Claude by Anthropic). All changes are reviewed and tested by the developer on a Jolla Phone (2026).</source>
         <translation>Développé avec l’aide d’un modèle d’IA (Claude d’Anthropic). Toutes les modifications sont vérifiées et testées par le développeur sur un Jolla Phone (2026).</translation>
+    </message>
+    <message>
+        <source>Car screen: Sailwave offers favorites, station history and the current title to Sailplay on this device.</source>
+        <translation>Écran de voiture : Sailwave met les favoris, l’historique des stations et le titre en cours à la disposition de Sailplay sur cet appareil.</translation>
+    </message>
+    <message>
+        <source>Problems and ideas are collected on GitHub.</source>
+        <translation>Les problèmes et les idées sont recueillis sur GitHub.</translation>
+    </message>
+    <message>
+        <source>GitHub issue</source>
+        <translation>Ticket GitHub</translation>
     </message>
 </context>
 <context>
@@ -358,9 +370,25 @@
             <numerusform>%n favoris ajoutés depuis le serveur</numerusform>
         </translation>
     </message>
+    <message>
+        <source>The server redirects to another address. Please enter that address (usually with https) as the WebDAV URL.</source>
+        <translation>Le serveur redirige vers une autre adresse. Saisir cette adresse (généralement en https) comme URL WebDAV.</translation>
+    </message>
+    <message>
+        <source>The favorites of an earlier installation were kept. They can be restored under Backup and sync.</source>
+        <translation>Les favoris d’une installation précédente ont été conservés. Ils peuvent être restaurés sous « Sauvegarde et synchronisation ».</translation>
+    </message>
+    <message>
+        <source>Not all data could be saved</source>
+        <translation>Certaines données n’ont pas pu être enregistrées</translation>
+    </message>
 </context>
 <context>
     <name>FavoritesPage</name>
+    <message>
+        <source>A group with this name already exists</source>
+        <translation>Un groupe portant ce nom existe déjà</translation>
+    </message>
     <message>
         <source>Other favorites</source>
         <translation>Autres favoris</translation>
@@ -668,6 +696,10 @@
 <context>
     <name>RestorePage</name>
     <message>
+        <source>Before deleting favorites</source>
+        <translation>Avant la suppression de favoris</translation>
+    </message>
+    <message>
         <source>Loading …</source>
         <translation>Chargement …</translation>
     </message>
@@ -830,10 +862,6 @@
 <context>
     <name>SettingsBackupPage</name>
     <message>
-        <source>never</source>
-        <translation>jamais</translation>
-    </message>
-    <message>
         <source>Signed in as %1 – checking the connection …</source>
         <translation>Connecté en tant que %1 – vérification de la connexion …</translation>
     </message>
@@ -989,6 +1017,34 @@
         <source>Sign-in failed – check user name and password</source>
         <translation>Échec de la connexion – vérifier le nom d’utilisateur et le mot de passe</translation>
     </message>
+    <message>
+        <source>Enter the server address first</source>
+        <translation>Saisir d’abord l’adresse du serveur</translation>
+    </message>
+    <message>
+        <source>Synchronizing …</source>
+        <translation>Synchronisation …</translation>
+    </message>
+    <message>
+        <source>Last sync: %1</source>
+        <translation>Dernière synchronisation : %1</translation>
+    </message>
+    <message>
+        <source>Sync now</source>
+        <translation>Synchroniser maintenant</translation>
+    </message>
+    <message>
+        <source>Remove account</source>
+        <translation>Supprimer le compte</translation>
+    </message>
+    <message>
+        <source>Removing the account</source>
+        <translation>Suppression du compte</translation>
+    </message>
+    <message>
+        <source>&quot;Remove account&quot; deletes the address, user name and password on this phone. The favorites and the file on the server stay.</source>
+        <translation>« Supprimer le compte » efface l’adresse, le nom d’utilisateur et le mot de passe sur ce téléphone. Les favoris et le fichier sur le serveur sont conservés.</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDiscoverPage</name>
@@ -1009,8 +1065,8 @@
         <translation>Automatique</translation>
     </message>
     <message>
-        <source>Used for top stations and recommendations. When set to automatic, the country is detected from the IP address via ipapi.co.</source>
-        <translation>Utilisé pour les top stations et les recommandations. En mode « Automatique », le pays est déterminé à partir de l’adresse IP via ipapi.co.</translation>
+        <source>Used for top stations and recommendations. When set to automatic, the country is detected from the IP address via ipapi.co (or api.country.is if it does not answer).</source>
+        <translation>Utilisé pour les top stations et les recommandations. En mode « Automatique », le pays est déterminé à partir de l’adresse IP via ipapi.co (ou api.country.is en l’absence de réponse).</translation>
     </message>
     <message>
         <source>Vote when saving a favorite</source>
@@ -1048,18 +1104,6 @@
         <translation>Lecture</translation>
     </message>
     <message>
-        <source>plays last station on start</source>
-        <translation>lit la dernière station au démarrage</translation>
-    </message>
-    <message>
-        <source>next/previous within group</source>
-        <translation>suivant/précédent dans le groupe</translation>
-    </message>
-    <message>
-        <source>tiles: %1</source>
-        <translation>tuiles : %1</translation>
-    </message>
-    <message>
         <source>Discover</source>
         <translation>Découvrir</translation>
     </message>
@@ -1072,56 +1116,68 @@
         <translation>Automatique</translation>
     </message>
     <message>
-        <source>votes for new favorites</source>
-        <translation>vote pour les nouveaux favoris</translation>
-    </message>
-    <message>
-        <source>no automatic votes</source>
-        <translation>pas de vote automatique</translation>
-    </message>
-    <message>
         <source>Backup and sync</source>
         <translation>Sauvegarde et synchronisation</translation>
     </message>
     <message>
         <source>WebDAV sync</source>
-        <translation>synchro WebDAV</translation>
+        <translation>Synchro WebDAV</translation>
     </message>
     <message>
         <source>WebDAV backups</source>
-        <translation>sauvegardes WebDAV</translation>
-    </message>
-    <message>
-        <source>on this device</source>
-        <translation>sur cet appareil</translation>
-    </message>
-    <message>
-        <source>last backup %1</source>
-        <translation>dernière sauvegarde %1</translation>
-    </message>
-    <message>
-        <source>never</source>
-        <translation>jamais</translation>
+        <translation>Sauvegardes WebDAV</translation>
     </message>
     <message>
         <source>Privacy</source>
         <translation>Confidentialité</translation>
     </message>
     <message>
-        <source>sends data to %1</source>
-        <translation>envoie des données à %1</translation>
+        <source>Tiles: %1</source>
+        <translation>Tuiles : %1</translation>
     </message>
     <message>
-        <source>no data sent to Apple or Google</source>
-        <translation>aucune donnée envoyée à Apple ou Google</translation>
+        <source>Plays last station on start</source>
+        <translation>Lit la dernière station au démarrage</translation>
     </message>
     <message>
-        <source>track history on</source>
-        <translation>historique des morceaux activé</translation>
+        <source>Next/previous within group</source>
+        <translation>Suivant/précédent dans le groupe</translation>
     </message>
     <message>
-        <source>track history off</source>
-        <translation>historique des morceaux désactivé</translation>
+        <source>Votes for new favorites</source>
+        <translation>Vote pour les nouveaux favoris</translation>
+    </message>
+    <message>
+        <source>No automatic votes</source>
+        <translation>Pas de vote automatique</translation>
+    </message>
+    <message>
+        <source>On this device</source>
+        <translation>Sur cet appareil</translation>
+    </message>
+    <message>
+        <source>Last backup %1</source>
+        <translation>Dernière sauvegarde %1</translation>
+    </message>
+    <message>
+        <source>Sends data to %1</source>
+        <translation>Envoie des données à %1</translation>
+    </message>
+    <message>
+        <source>No data sent to Apple or Google</source>
+        <translation>Aucune donnée envoyée à Apple ou Google</translation>
+    </message>
+    <message>
+        <source>Track history on</source>
+        <translation>Historique des morceaux activé</translation>
+    </message>
+    <message>
+        <source>Track history off</source>
+        <translation>Historique des morceaux désactivé</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>Version %1</translation>
     </message>
 </context>
 <context>
@@ -1182,6 +1238,10 @@
         <source>Opens the tiles when the phone is turned to landscape.</source>
         <translation>Ouvre les tuiles quand le téléphone passe en mode paysage.</translation>
     </message>
+    <message>
+        <source>Show tiles</source>
+        <translation>Afficher les tuiles</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPrivacyPage</name>
@@ -1218,8 +1278,8 @@
         <translation>Enregistrer l&apos;historique des morceaux</translation>
     </message>
     <message>
-        <source>Keeps a list of the songs played. Stored only on this device.</source>
-        <translation>Conserve la liste des morceaux écoutés. Stockée uniquement sur cet appareil.</translation>
+        <source>Keeps a list of the songs played. Stored on this device; saved backups contain it as well.</source>
+        <translation>Conserve la liste des titres écoutés. Enregistrée sur cet appareil ; les sauvegardes enregistrées la contiennent aussi.</translation>
     </message>
     <message>
         <source>Track history length</source>
@@ -1302,14 +1362,6 @@
         <translation>Lectures</translation>
     </message>
     <message>
-        <source>Unknown</source>
-        <translation>Inconnu</translation>
-    </message>
-    <message>
-        <source>Format</source>
-        <translation>Format</translation>
-    </message>
-    <message>
         <source>Voted</source>
         <translation>Voté</translation>
     </message>
@@ -1338,20 +1390,12 @@
         <translation>À propos de cette station</translation>
     </message>
     <message>
-        <source>Country</source>
-        <translation>Pays</translation>
-    </message>
-    <message>
         <source>Language</source>
         <translation>Langue</translation>
     </message>
     <message>
         <source>Tags</source>
         <translation>Étiquettes</translation>
-    </message>
-    <message>
-        <source>Status</source>
-        <translation>État</translation>
     </message>
     <message>
         <source>Not reachable at the moment</source>
@@ -1388,6 +1432,34 @@
     <message>
         <source>Could not load details</source>
         <translation>Impossible de charger les détails</translation>
+    </message>
+    <message>
+        <source>Less</source>
+        <translation>Moins</translation>
+    </message>
+    <message>
+        <source>More: votes and details</source>
+        <translation>Plus : votes et détails</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Region</source>
+        <translation>Région</translation>
+    </message>
+    <message>
+        <source>Edit homepage</source>
+        <translation>Modifier le site web</translation>
+    </message>
+    <message>
+        <source>Add homepage</source>
+        <translation>Ajouter un site web</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Plus</translation>
     </message>
 </context>
 <context>
@@ -1698,6 +1770,18 @@
     <message>
         <source>Tap the arrow for recent tracks and the sleep timer</source>
         <translation>Toucher la flèche pour les derniers morceaux et le minuteur de sommeil</translation>
+    </message>
+    <message>
+        <source>never</source>
+        <translation>jamais</translation>
+    </message>
+    <message>
+        <source>today, %1</source>
+        <translation>aujourd’hui, %1</translation>
+    </message>
+    <message>
+        <source>yesterday, %1</source>
+        <translation>hier, %1</translation>
     </message>
 </context>
 </TS>

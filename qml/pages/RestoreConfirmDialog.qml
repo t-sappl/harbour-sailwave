@@ -35,14 +35,14 @@ Dialog {
     }
 
     onAccepted: {
-        if (serverEtag.length > 0) {
-            appWindow.appSettings.webdavEtag = serverEtag
-        }
+        // The answer comes when this dialog may be gone already. An error is
+        // reported by restore() itself
         var replace = replaceMode
-        appWindow.favoritesBackup.restore(backupData, function(count) {
-            appWindow.showMessage(replace ? qsTr("Favorites restored")
-                                          : qsTr("%n favorite(s) added", "", count))
-        }, replace ? "replace" : "merge")
+        var win = appWindow
+        win.favoritesBackup.restore(backupData, function(count) {
+            win.showMessage(replace ? qsTr("Favorites restored")
+                                    : qsTr("%n favorite(s) added", "", count))
+        }, replace ? "replace" : "merge", serverEtag)
     }
 
     SilicaFlickable {

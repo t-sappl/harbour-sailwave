@@ -2,6 +2,7 @@
 #define SAILPLAY_PROVIDER_H
 
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusVirtualObject>
 #include <QHash>
 #include <QSet>
@@ -35,6 +36,12 @@ public:
     int activeSessionCount() const;
     int pendingCount() const { return m_pending.size(); }
     bool invocationActive(qulonglong invocation) const;
+    // Send session signals as broadcasts instead of addressing them to the
+    // session owner. A Sailjail provider then needs no dbus-user.call rules,
+    // so it can ship without a profile in /etc/sailjail/permissions. Other
+    // peers on the session bus can then observe the published state.
+    void setBroadcastSignals(bool broadcast) { m_broadcastSignals = broadcast; }
+    bool broadcastSignals() const { return m_broadcastSignals; }
     void setActionHandler(const QString &action,
                           const std::function<void(qulonglong, const QVariantMap &)> &handler);
     bool complete(qulonglong invocation, const QVariantMap &result = QVariantMap());
@@ -59,8 +66,10 @@ private:
     struct Invocation {
         QString path;
         QString owner;
-        qulonglong requestId;
-        qulonglong expectedRevision;
+        qulonglong requestId = 0;
+        qulonglong expectedRevision = 0;
+        bool delayedReply = false;
+        QDBusMessage replyMessage;
     };
     struct Contract {
         QString xml;
@@ -78,6 +87,8 @@ private:
     bool finish(qulonglong invocation, const QVariantMap &result,
                 const QString &error, const QString &message);
     bool invoke(const QDBusMessage &message, const QDBusConnection &connection);
+    bool invokeContent(const QDBusMessage &message, const QDBusConnection &connection, bool search);
+    void cancelSessionPending(const QString &path, bool sendDisconnected);
 
     QDBusConnection m_bus;
     QDBusServiceWatcher *m_watcher;
@@ -98,6 +109,7 @@ private:
     bool m_navigation = false;
     bool m_content = false;
     bool m_valid = false;
+    bool m_broadcastSignals = false;
 };
 
 #endif

@@ -23,7 +23,10 @@ void WebDavClient::request(int requestId, const QString &method, const QString &
     const QByteArray credentials = (user + QLatin1Char(':') + password).toUtf8().toBase64();
     req.setRawHeader("Authorization", "Basic " + credentials);
     req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-    req.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+    // Redirects are not followed: Qt repeats a redirected PUT as GET (an
+    // upload would "succeed" without uploading) and sends the password to the
+    // new address. The 3xx status goes to QML, which asks for the full address.
+    req.setAttribute(QNetworkRequest::FollowRedirectsAttribute, false);
 
     const QByteArray verb = method.toUtf8();
     QByteArray data;
@@ -47,7 +50,7 @@ void WebDavClient::request(int requestId, const QString &method, const QString &
     connect(timer, &QTimer::timeout, reply, &QNetworkReply::abort);
     timer->start(TimeoutMs);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, requestId]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, requestId, verb]() {
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         QString etag = QString::fromUtf8(reply->rawHeader("ETag"));
         if (etag.isEmpty()) {
@@ -56,6 +59,12 @@ void WebDavClient::request(int requestId, const QString &method, const QString &
         etag.remove(QLatin1Char('"'));
         if (etag.startsWith(QLatin1String("W/"))) {
             etag = etag.mid(2);
+        }
+        // Simple WebDAV servers name no ETag: the time of the last change
+        // tells just as well whether the file is still the same one. Not from
+        // a PUT: it must be the same kind of version the next HEAD gives.
+        if (etag.isEmpty() && (verb == "HEAD" || verb == "GET")) {
+            etag = QString::fromUtf8(reply->rawHeader("Last-Modified"));
         }
         const QString body = QString::fromUtf8(reply->readAll());
         const QString error = reply->error() == QNetworkReply::NoError ? QString() : reply->errorString();

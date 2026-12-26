@@ -86,9 +86,30 @@ SailplayProvider::SailplayProvider(const QDBusConnection &bus, const QString &ap
             && SailplayContent::validRoot(state.value(QStringLiteral("content")).toMap())));
     for (const QString &capability : capabilities) m_valid = m_valid && validString(capability);
     m_capabilities << QStringLiteral("state") << QStringLiteral("actions");
+    if (m_content) m_capabilities << QStringLiteral("content-reply");
     m_capabilities.removeDuplicates();
     m_capabilities.sort();
     connect(m_watcher, &QDBusServiceWatcher::serviceUnregistered, this, &SailplayProvider::ownerLost);
+}
+
+void SailplayProvider::cancelSessionPending(const QString &path, bool sendDisconnected)
+{
+    const auto session = m_sessions.find(path);
+    if (session == m_sessions.end() || session->pending.isEmpty()) return;
+    const QSet<qulonglong> pending = session->pending;
+    session->pending.clear();
+    bool removed = false;
+    for (qulonglong invocation : pending) {
+        if (!m_pending.contains(invocation)) continue;
+        const Invocation accepted = m_pending.take(invocation);
+        removed = true;
+        if (sendDisconnected && accepted.delayedReply) {
+            m_bus.send(accepted.replyMessage.createErrorReply(
+                errorPrefix + QStringLiteral("Disconnected"),
+                QStringLiteral("Presentation session has closed")));
+        }
+    }
+    if (removed) emit pendingChanged();
 }
 
 void SailplayProvider::ownerLost(const QString &owner)
@@ -96,6 +117,7 @@ void SailplayProvider::ownerLost(const QString &owner)
     bool changed = false;
     for (const QString &path : m_sessions.keys()) {
         if (m_sessions.value(path).owner == owner) {
+            cancelSessionPending(path, false);
             m_sessions.remove(path);
             changed = true;
         }
@@ -189,6 +211,7 @@ bool SailplayProvider::start(const QString &path)
 void SailplayProvider::close()
 {
     if (m_path.isEmpty()) return;
+    for (const QString &path : m_sessions.keys()) cancelSessionPending(path, true);
     m_bus.unregisterObject(m_path, QDBusConnection::UnregisterTree);
     m_path.clear();
     m_watcher->setWatchedServices(QStringList());
@@ -276,6 +299,10 @@ bool SailplayProvider::handleMessage(const QDBusMessage &message, const QDBusCon
         if (message.signature() != extension.methods.value(message.member()))
             return errorReply(message, connection, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
                               QStringLiteral("Method arguments do not match the SDK XML"));
+        if (!navigation && message.member() == QStringLiteral("Browse"))
+            return invokeContent(message, connection, false);
+        if (!navigation && message.member() == QStringLiteral("Search"))
+            return invokeContent(message, connection, true);
         connection.send(message.createReply(QVariantList() << QVariant::fromValue(m_revision)
             << m_state.value(navigation ? QStringLiteral("navigation") : QStringLiteral("content")).toMap()));
         return true;
@@ -339,6 +366,7 @@ bool SailplayProvider::handleMessage(const QDBusMessage &message, const QDBusCon
             emit sessionsChanged();
         }
     } else if (message.member() == QStringLiteral("Close")) {
+        cancelSessionPending(message.path(), true);
         m_sessions.remove(message.path());
         bool watched = false;
         for (const Session &session : m_sessions) watched = watched || session.owner == message.service();
@@ -352,13 +380,11 @@ bool SailplayProvider::handleMessage(const QDBusMessage &message, const QDBusCon
 void SailplayProvider::sendSignal(const QString &path, const Session &session, const QString &interface,
                                  const QString &member, const QVariantList &arguments)
 {
-    // Sailwave: broadcast, not addressed to session.owner. The Sailjail D-Bus
-    // proxy drops addressed signals unless a profile in /etc/sailjail/permissions
-    // allows them (not possible in the Jolla Store); broadcasts always pass.
-    // Each session has its own object path, and clients match on sender,
-    // path and interface, so they receive the same signals as before.
-    Q_UNUSED(session)
-    QDBusMessage signal = QDBusMessage::createSignal(path, interface, member);
+    // Each session has its own object path, so a broadcast still reaches only
+    // the matches of that session; see setBroadcastSignals().
+    QDBusMessage signal = m_broadcastSignals
+        ? QDBusMessage::createSignal(path, interface, member)
+        : QDBusMessage::createTargetedSignal(session.owner, path, interface, member);
     signal.setArguments(arguments);
     m_bus.send(signal);
 }
@@ -430,9 +456,64 @@ bool SailplayProvider::invoke(const QDBusMessage &message, const QDBusConnection
     const qulonglong invocation = ++m_nextInvocation;
     session.lastRequest = requestId;
     session.pending.insert(invocation);
-    m_pending.insert(invocation, {message.path(), message.service(), requestId, expected});
+    Invocation entry;
+    entry.path = message.path();
+    entry.owner = message.service();
+    entry.requestId = requestId;
+    entry.expectedRevision = expected;
+    m_pending.insert(invocation, entry);
     const auto handler = m_actions.value(action);
     connection.send(message.createReply());
+    QTimer::singleShot(0, this, [this, invocation, parameters, handler] {
+        if (!m_pending.contains(invocation)) return;
+        try {
+            handler(invocation, parameters);
+        } catch (const std::exception &error) {
+            fail(invocation, QStringLiteral("Failed"), QString::fromUtf8(error.what()));
+        } catch (...) {
+            fail(invocation, QStringLiteral("Failed"), QStringLiteral("Application action failed"));
+        }
+    });
+    emit pendingChanged();
+    return true;
+}
+
+bool SailplayProvider::invokeContent(const QDBusMessage &message, const QDBusConnection &connection, bool search)
+{
+    const QString action = search ? QStringLiteral("content.search") : QStringLiteral("content.browse");
+    if (!m_actions.contains(action))
+        return errorReply(message, connection, errorPrefix + QStringLiteral("NotSupported"),
+                          QStringLiteral("Application action is unavailable"));
+    const QVariantList arguments = message.arguments();
+    QVariantMap parameters;
+    if (search) {
+        parameters.insert(QStringLiteral("id"), arguments.at(0).toString());
+        parameters.insert(QStringLiteral("query"), arguments.at(1).toString());
+        parameters.insert(QStringLiteral("offset"), arguments.at(2).toUInt());
+        parameters.insert(QStringLiteral("limit"), arguments.at(3).toUInt());
+    } else {
+        parameters.insert(QStringLiteral("id"), arguments.at(0).toString());
+        parameters.insert(QStringLiteral("offset"), arguments.at(1).toUInt());
+        parameters.insert(QStringLiteral("limit"), arguments.at(2).toUInt());
+    }
+    if (!SailplayContent::validQuery(parameters, search))
+        return errorReply(message, connection, errorPrefix + QStringLiteral("InvalidArgument"),
+                          QStringLiteral("Invalid Content1 query"));
+    Session &session = m_sessions[message.path()];
+    if (session.pending.size() >= 64 || m_pending.size() >= 4096
+        || m_nextInvocation == std::numeric_limits<qulonglong>::max())
+        return errorReply(message, connection, errorPrefix + QStringLiteral("LimitExceeded"),
+                          QStringLiteral("Application request limit reached"));
+    message.setDelayedReply(true);
+    const qulonglong invocation = ++m_nextInvocation;
+    session.pending.insert(invocation);
+    Invocation entry;
+    entry.path = message.path();
+    entry.owner = message.service();
+    entry.delayedReply = true;
+    entry.replyMessage = message;
+    m_pending.insert(invocation, entry);
+    const auto handler = m_actions.value(action);
     QTimer::singleShot(0, this, [this, invocation, parameters, handler] {
         if (!m_pending.contains(invocation)) return;
         try {
@@ -477,9 +558,16 @@ bool SailplayProvider::finish(qulonglong invocation, const QVariantMap &result,
     auto session = m_sessions.find(accepted.path);
     if (session != m_sessions.end() && session->owner == accepted.owner) {
         session->pending.remove(invocation);
-        sendSignal(accepted.path, session.value(), sessionInterface, QStringLiteral("RequestFinished"),
-            QVariantList() << QVariant::fromValue(accepted.requestId) << QVariant::fromValue(m_revision)
-                << result << error << message);
+        if (accepted.delayedReply) {
+            if (!error.isEmpty())
+                m_bus.send(accepted.replyMessage.createErrorReply(error, message));
+            else
+                m_bus.send(accepted.replyMessage.createReply(QVariantList() << result));
+        } else {
+            sendSignal(accepted.path, session.value(), sessionInterface, QStringLiteral("RequestFinished"),
+                QVariantList() << QVariant::fromValue(accepted.requestId) << QVariant::fromValue(m_revision)
+                    << result << error << message);
+        }
     }
     emit pendingChanged();
     return true;
@@ -492,14 +580,24 @@ QVariantMap SailplayProvider::navigationGuidance(const QString &state)
         {QStringLiteral("exitNumber"), uint(0)}, {QStringLiteral("nextDistanceMeters"), 0.0},
         {QStringLiteral("remainingDistanceMeters"), 0.0}, {QStringLiteral("remainingSeconds"), qulonglong(0)},
         {QStringLiteral("currentRoad"), QString()}, {QStringLiteral("nextRoad"), QString()},
-        {QStringLiteral("destination"), QString()}, {QStringLiteral("updatedMs"), boottimeMs()}};
+        {QStringLiteral("destination"), QString()}, {QStringLiteral("updatedMs"), boottimeMs()},
+        {QStringLiteral("speedMps"), -1.0}, {QStringLiteral("speedLimitMps"), -1.0},
+        {QStringLiteral("lanes"), QVariantList()}};
 }
 
 bool SailplayProvider::validGuidance(const QVariantMap &value)
 {
     const QVariantMap defaults = navigationGuidance();
-    if (value.keys() != defaults.keys()) return false;
+    const QStringList optionalFields = {QStringLiteral("speedMps"), QStringLiteral("speedLimitMps"),
+                                        QStringLiteral("lanes")};
+    for (auto field = value.cbegin(); field != value.cend(); ++field) {
+        if (!defaults.contains(field.key())) return false;
+    }
     for (auto field = defaults.cbegin(); field != defaults.cend(); ++field) {
+        if (!value.contains(field.key())) {
+            if (optionalFields.contains(field.key())) continue;
+            return false;
+        }
         if (value.value(field.key()).type() != field.value().type()) return false;
     }
     const QMap<QString, QStringList> enums = {
@@ -518,6 +616,9 @@ bool SailplayProvider::validGuidance(const QVariantMap &value)
     for (const QString &key : {QStringLiteral("nextDistanceMeters"), QStringLiteral("remainingDistanceMeters")}) {
         const double distance = value.value(key).toDouble();
         if (!std::isfinite(distance) || distance < 0) return false;
+    }
+    for (const QString &key : {QStringLiteral("speedMps"), QStringLiteral("speedLimitMps")}) {
+        if (value.contains(key) && !std::isfinite(value.value(key).toDouble())) return false;
     }
     for (const QString &key : {QStringLiteral("currentRoad"), QStringLiteral("nextRoad"), QStringLiteral("destination")}) {
         const QString text = value.value(key).toString();

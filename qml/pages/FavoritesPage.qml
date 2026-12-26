@@ -221,7 +221,9 @@ Page {
         var dialog = pageStack.push(Qt.resolvedUrl("GroupNameDialog.qml"),
                                     { title: qsTr("Rename group"), initialName: name })
         dialog.accepted.connect(function() {
-            appWindow.favoritesStore.renameGroup(groupId, dialog.groupName)
+            if (!appWindow.favoritesStore.renameGroup(groupId, dialog.groupName)) {
+                appWindow.showMessage(qsTr("A group with this name already exists"))
+            }
         })
     }
 
@@ -231,7 +233,11 @@ Page {
         var groupIds = []
         for (var g in selectedGroups) groupIds.push(Number(g))
         remorse.execute(qsTr("Deleting %n item(s)", "", urls.length + groupIds.length), function() {
-            if (urls.length > 0) appWindow.favoritesStore.removeMany(urls)
+            if (urls.length > 0) {
+                // Backup state first, so it can be restored
+                appWindow.favoritesBackup.save(true, false, "delete-favorites")
+                appWindow.favoritesStore.removeMany(urls)
+            }
             if (groupIds.length > 0) appWindow.favoritesStore.deleteGroups(groupIds, false)
         })
         endSelection()
@@ -362,6 +368,7 @@ Page {
                     anchors.right: countLabel.left
                     anchors.rightMargin: Theme.paddingMedium
                     anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
                     text: model.name
                     color: Theme.highlightColor
                     font.pixelSize: Theme.fontSizeMedium
@@ -406,12 +413,14 @@ Page {
 
                     Label {
                         width: parent.width
+                        textFormat: Text.PlainText
                         text: model.name
                         color: item.highlighted ? Theme.highlightColor : Theme.primaryColor
                         truncationMode: TruncationMode.Fade
                     }
                     Label {
                         width: parent.width
+                        textFormat: Text.PlainText
                         text: item.health === "broken" ? qsTr("Not reachable at the moment")
                             : item.health === "missing" ? qsTr("No longer listed at radio-browser.info")
                             : CountryData.displayName(model.countrycode, model.country) + (model.codec ? " · " + model.codec : "")

@@ -51,7 +51,7 @@ Page {
 
             TextSwitch {
                 text: qsTr("Save track history")
-                description: qsTr("Keeps a list of the songs played. Stored only on this device.")
+                description: qsTr("Keeps a list of the songs played. Stored on this device; saved backups contain it as well.")
                 checked: appWindow.appSettings.trackHistoryEnabled
                 automaticCheck: false
                 onClicked: appWindow.appSettings.trackHistoryEnabled = !appWindow.appSettings.trackHistoryEnabled

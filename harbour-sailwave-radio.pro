@@ -71,6 +71,7 @@ OTHER_FILES += rpm/harbour-sailwave-radio.spec \
     qml/SleepTimer.qml \
     qml/StationDelegate.qml \
     qml/StationIcon.qml \
+    qml/TrackDetails.qml \
     qml/TrackPreview.qml \
     qml/CountryData.js \
     qml/RadioApi.js \

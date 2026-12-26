@@ -44,7 +44,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Station data: the community database %1. Covers and genres: iTunes Search API. Logos: the stations&apos; websites. What is sent to whom can be checked and switched off in the settings under Privacy.</source>
+        <source>Station data: the community database %1. Covers and genres: iTunes Search API. Logos: the stations&apos; websites, missing ones from Google. What is sent to whom can be checked and switched off in the settings under Privacy.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -53,6 +53,18 @@
     </message>
     <message>
         <source>Developed with the assistance of an AI model (Claude by Anthropic). All changes are reviewed and tested by the developer on a Jolla Phone (2026).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Car screen: Sailwave offers favorites, station history and the current title to Sailplay on this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Problems and ideas are collected on GitHub.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>GitHub issue</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -356,9 +368,25 @@
             <numerusform></numerusform>
         </translation>
     </message>
+    <message>
+        <source>The server redirects to another address. Please enter that address (usually with https) as the WebDAV URL.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The favorites of an earlier installation were kept. They can be restored under Backup and sync.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not all data could be saved</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>FavoritesPage</name>
+    <message>
+        <source>A group with this name already exists</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Other favorites</source>
         <translation type="unfinished"></translation>
@@ -655,6 +683,10 @@
 <context>
     <name>RestorePage</name>
     <message>
+        <source>Before deleting favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Loading …</source>
         <translation type="unfinished"></translation>
     </message>
@@ -814,10 +846,6 @@
 <context>
     <name>SettingsBackupPage</name>
     <message>
-        <source>never</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Signed in as %1 – checking the connection …</source>
         <translation type="unfinished"></translation>
     </message>
@@ -973,6 +1001,34 @@
         <source>Sign-in failed – check user name and password</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Enter the server address first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synchronizing …</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last sync: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sync now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove account</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Removing the account</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&quot;Remove account&quot; deletes the address, user name and password on this phone. The favorites and the file on the server stay.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsDiscoverPage</name>
@@ -993,7 +1049,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Used for top stations and recommendations. When set to automatic, the country is detected from the IP address via ipapi.co.</source>
+        <source>Used for top stations and recommendations. When set to automatic, the country is detected from the IP address via ipapi.co (or api.country.is if it does not answer).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1032,18 +1088,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>plays last station on start</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>next/previous within group</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>tiles: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Discover</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1053,14 +1097,6 @@
     </message>
     <message>
         <source>Automatic</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>votes for new favorites</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>no automatic votes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1076,35 +1112,55 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>on this device</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>last backup %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>never</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Privacy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>sends data to %1</source>
+        <source>Tiles: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>no data sent to Apple or Google</source>
+        <source>Plays last station on start</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>track history on</source>
+        <source>Next/previous within group</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>track history off</source>
+        <source>Votes for new favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No automatic votes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On this device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last backup %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sends data to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No data sent to Apple or Google</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Track history on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Track history off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Version %1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1166,6 +1222,10 @@
         <source>Opens the tiles when the phone is turned to landscape.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Show tiles</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPrivacyPage</name>
@@ -1202,7 +1262,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Keeps a list of the songs played. Stored only on this device.</source>
+        <source>Keeps a list of the songs played. Stored on this device; saved backups contain it as well.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1284,14 +1344,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Unknown</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Format</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Voted</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1320,19 +1372,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Country</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Language</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Tags</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1369,6 +1413,34 @@
     </message>
     <message>
         <source>Could not load details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Less</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More: votes and details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Region</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edit homepage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add homepage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1678,6 +1750,18 @@
     </message>
     <message>
         <source>Tap the arrow for recent tracks and the sleep timer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>never</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>today, %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>yesterday, %1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

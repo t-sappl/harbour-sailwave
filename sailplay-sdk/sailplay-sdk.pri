@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Sailplay application SDK v1, provider side only (see README.md): the
-# files are copied unchanged from Sailplay, so Sailcast builds without
+# files are copied unchanged from Sailplay, so Sailwave builds without
 # Sailplay being installed on the build host.
 
 QT += dbus

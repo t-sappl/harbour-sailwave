@@ -63,6 +63,11 @@ QtObject {
     property string webdavEtag: ""
     // A change could not be uploaded yet (retried at the next chance)
     property bool webdavPending: false
+    // Time of the last successful sync (ms as text, too large for an int)
+    property string webdavLastSync: ""
+    // The favourites file of an earlier installation was looked for (once,
+    // see FavoritesBackup.keepEarlierFile)
+    property bool earlierFileChecked: false
 
     // --- Hints ---
     // The one-time hint "tap the station name" above the PlayerBar was shown
@@ -109,6 +114,8 @@ QtObject {
         webdavPasswordStored: "bool",
         webdavEtag: "string",
         webdavPending: "bool",
+        webdavLastSync: "string",
+        earlierFileChecked: "bool",
         playerBarHintShown: "bool",
         ringHintShown: "bool",
         moveHintShown: "bool",
@@ -143,6 +150,8 @@ QtObject {
     onWebdavPasswordStoredChanged: save("webdavPasswordStored")
     onWebdavEtagChanged: save("webdavEtag")
     onWebdavPendingChanged: save("webdavPending")
+    onWebdavLastSyncChanged: save("webdavLastSync")
+    onEarlierFileCheckedChanged: save("earlierFileChecked")
     onPlayerBarHintShownChanged: save("playerBarHintShown")
     onRingHintShownChanged: save("ringHintShown")
     onMoveHintShownChanged: save("moveHintShown")
@@ -248,6 +257,15 @@ QtObject {
 
     property bool _passwordLoadPending: false
 
+    // A password is stored, but could not be read (and none was typed since)
+    readonly property bool webdavPasswordUnreadable: webdavPasswordError && webdavPasswordStored
+                                                     && webdavPassword.length === 0
+
+    // Reads it again, for the next request
+    function retryPassword() {
+        secretStore.load(_secretName)
+    }
+
     // Loads the password from Sailfish Secrets if that has not happened yet
     // (FavoritesBackup.dav, settings page). webdavPasswordReady follows.
     function ensurePasswordLoaded() {
@@ -264,6 +282,22 @@ QtObject {
         }
         webdavPassword = text
         _passwordSaveTimer.restart()
+    }
+
+    // "Remove account": also a password that was not loaded or typed yet
+    function removeWebdavPassword() {
+        _passwordSaveTimer.stop()
+        _passwordLoadPending = false
+        _migrating = false
+        secretStore.remove(_secretName)
+        // Row of versions before 1.1, if the migration has not worked yet
+        db().transaction(function(tx) {
+            tx.executeSql("DELETE FROM settings WHERE key = 'webdavPassword'")
+        })
+        webdavPassword = ""
+        webdavPasswordStored = false
+        webdavPasswordError = false
+        webdavPasswordReady = true
     }
 
     property Timer _passwordSaveTimer: Timer {
@@ -304,16 +338,27 @@ QtObject {
         }
         onLoaded: {
             if (name !== appSettings._secretName) return
-            if (ok) {
+            if (!appSettings.webdavPasswordStored) {
+                // Removed while it was being read
+            } else if (ok) {
                 // A password typed in the meantime takes precedence
                 if (appSettings.webdavPassword.length === 0) {
                     appSettings.webdavPassword = value
+                    appSettings.webdavPasswordError = false
                 }
             } else {
                 console.warn("WebDAV password could not be read from Sailfish Secrets: " + error)
                 appSettings.webdavPasswordError = true
             }
             appSettings.webdavPasswordReady = true
+        }
+        onRemoved: {
+            // A store that was still running when it was removed reported
+            // "stored" before this
+            if (name === appSettings._secretName && appSettings.webdavPassword.length === 0) {
+                appSettings.webdavPasswordStored = false
+                appSettings.webdavPasswordError = false
+            }
         }
     }
 

@@ -45,8 +45,9 @@ public:
     Q_INVOKABLE void setFavorites(const QVariantList &favorites, const QVariantList &groups);
     // Recently played stations, newest first (PersistentState.getStationHistory)
     Q_INVOKABLE void setHistory(const QVariantList &stations);
-    // What plays now (the SDK state "media")
-    Q_INVOKABLE void setPlayback(const QString &stationName, const QString &title, bool playing);
+    // What plays now (the SDK state "media"); url: the station as in the lists
+    Q_INVOKABLE void setPlayback(const QString &stationName, const QString &title, bool playing,
+                                 const QString &url);
 
     qulonglong catalogVersion() const { return m_version; }
     // The pages as the car gets them, for tests (no D-Bus)
@@ -80,6 +81,7 @@ private:
     QVariantList m_history;
     QHash<QString, QVariantMap> m_stations;   // key -> station
     QString m_stationName;
+    QString m_stationUrl;
     QString m_title;
     bool m_playing = false;
 };

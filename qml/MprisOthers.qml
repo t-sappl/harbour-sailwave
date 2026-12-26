@@ -197,6 +197,22 @@ Item {
         interval: 1500
     }
 
+    // A reconnect after a waiting time (2-6 s, longer than "settle") is no
+    // new start either: called right before it
+    function internalRestart() {
+        settle.restart()
+    }
+
+    // Is another player playing (as last read, at most 2 s old)?
+    function othersPlaying() {
+        for (var i = 0; i < services.length; ++i) {
+            if (status[services[i]] === "Playing") {
+                return true
+            }
+        }
+        return false
+    }
+
     // Right after the app start the D-Bus data (services, playback status) may
     // not have arrived yet when the first start happens: one retry
     Timer {

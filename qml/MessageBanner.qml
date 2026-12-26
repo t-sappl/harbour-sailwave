@@ -40,6 +40,8 @@ Rectangle {
 
     Label {
         id: label
+        // Messages can contain station names
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         width: parent.width - 2 * Theme.paddingLarge
         wrapMode: Text.Wrap

@@ -112,6 +112,28 @@ function cleanName(name) {
     return String(name || "").replace(/[\s\u200B\uFEFF]+/g, " ").trim();
 }
 
+// For Silica items without a textFormat property (DetailItem, TextSwitch):
+// their labels would interpret tags in station texts as formatting
+function noMarkup(text) {
+    return String(text || "").replace(/</g, "\u2039").replace(/>/g, "\u203A");
+}
+
+// Text inside a StyledText label
+function escapeHtml(text) {
+    return String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// Address of a homepage that may be opened in the browser: only http(s),
+// "www.example.com" is completed; "" for anything else
+function homepageAddress(homepage) {
+    var s = String(homepage || "").trim();
+    if (/^https?:\/\/\S+$/i.test(s)) {
+        return s;
+    }
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i.test(s) ? "http://" + s : "";
+}
+
 function stationFromApi(s) {
     return {
         name: cleanName(s.name),
@@ -217,6 +239,31 @@ function splitList(csv, lowercase) {
 // Requests to radio-browser.info automatically switch to the next server on
 // server-side failures (no connection, 403, 429, 5xx). Other hosts (e.g.
 // ipapi.co) are requested exactly once, without touching the server list.
+// Whether the network works, as seen from the requests here. The listener
+// (app window) is called when it is back, with the time of the last answer
+// before it was gone.
+var _online = true;
+var _lastAnswer = 0;
+var _onlineListener = null;
+
+function setOnlineListener(listener) {
+    _onlineListener = listener;
+}
+
+function noteAnswer(gotAnswer) {
+    if (!gotAnswer) {
+        _online = false;
+        return;
+    }
+    var before = _lastAnswer;
+    var wasOffline = !_online;
+    _online = true;
+    _lastAnswer = Date.now();
+    if (wasOffline && _onlineListener) {
+        _onlineListener(before);
+    }
+}
+
 function requestJson(url, userAgent, callback) {
     var isApi = isApiUrl(url);
     var attemptsLeft = isApi ? servers.length : 1;
@@ -232,6 +279,9 @@ function requestJson(url, userAgent, callback) {
                 return;
             }
             var status = xhr.status;
+            if (status > 0 || !isApi || attemptsLeft <= 1) {
+                noteAnswer(status > 0);
+            }
             var isServerError = (status === 0 || status === 403 || status === 429 || (status >= 500 && status < 600));
 
             if (status === 200) {

@@ -86,7 +86,10 @@ Item {
             }
             logoTimer.restart()
         }
-        onCurrentTrackTitleChanged: trackTimer.restart()
+        onCurrentTrackTitleChanged: {
+            coverArtCache.dropOldCover()
+            trackTimer.restart()
+        }
         // A corrected homepage can change the station logo
         onHomepageOverridesUpdated: logoTimer.restart()
     }
@@ -173,7 +176,7 @@ Item {
         var override = (st.stationuuid && appWindow.persistentState)
                 ? appWindow.persistentState.getHomepageOverride(st.stationuuid) : ""
         var google = appWindow.appSettings.googleLogoFallback
-                ? StationLogo.googleFaviconUrl(StationLogo.resolveHomepage(st.homepage, override), 128) : ""
+                ? StationLogo.googleFaviconUrl(StationLogo.resolveHomepage(st.homepage, override), 256) : ""
         if (google.length > 0 && !appWindow.isIconUrlBroken(google)) {
             list.push(google)
         }
@@ -216,6 +219,10 @@ Item {
         if (artist.length < 2 || title.length < 2) {
             return null
         }
+        if (appWindow.currentStation
+                && appWindow.isStationAnnouncement(t, appWindow.currentStation.name)) {
+            return null
+        }
         // Stations that send their own name as the "artist"
         if (appWindow.currentStation
                 && normalize(artist) === normalize(appWindow.currentStation.name)) {
@@ -228,6 +235,24 @@ Item {
     function storeCountry() {
         var parts = Qt.locale().name.split("_")
         return parts.length > 1 && parts[1].length === 2 ? parts[1] : ""
+    }
+
+    // A new title: not the cover of the previous song until the lookup has
+    // ended, but the station logo (or the right cover, if it is known). An
+    // empty title changes nothing: a reconnect brings the same one back.
+    function dropOldCover() {
+        var key = normalize(appWindow.currentTrackTitle)
+        if (key.length === 0 || key === _lookupTitle && trackArtUrl.length > 0) {
+            return
+        }
+        trackArtUrl = trackArtEnabled && _trackCache.hasOwnProperty(key) ? _trackCache[key].art : ""
+    }
+
+    // An answer that arrives after the next title has started is stored, but
+    // not shown any more
+    function isShown(key) {
+        var now = normalize(appWindow.currentTrackTitle)
+        return now.length === 0 || now === key
     }
 
     function lookupTrack(rawTitle) {
@@ -287,7 +312,9 @@ Item {
                     coverArtCache.requestItunes(parsed, key, "", rawTitle)
                 } else {
                     console.warn("[CoverArt] iTunes error " + xhr.status)
-                    coverArtCache.trackArtUrl = ""
+                    if (coverArtCache.isShown(key)) {
+                        coverArtCache.trackArtUrl = ""
+                    }
                 }
                 return
             }
@@ -322,7 +349,9 @@ Item {
             }
             coverArtCache._trackCache[key] = { art: art, album: albumName, genre: genre,
                                                 artist: cleanArtist, title: cleanTrack }
-            coverArtCache.trackArtUrl = art
+            if (coverArtCache.isShown(key)) {
+                coverArtCache.trackArtUrl = art
+            }
             if (art.length > 0) {
                 coverArtCache.trackArtResolved(rawTitle, art, cleanTrack, albumName, genre, cleanArtist)
             }

@@ -154,6 +154,10 @@ Rectangle {
     // Titles loaded for the scrollable preview (3 visible, see TrackPreview)
     readonly property int previewCount: 30
 
+    // The song that is playing is the first one in the list below the expanded
+    // bar: the second line then shows the country instead of repeating it
+    property bool currentTrackListed: false
+
     // The preview is only rebuilt while it can be seen: expanded and the
     // app in the foreground. Changes in between just mark it as outdated.
     readonly property bool listsOnScreen: expanded && Qt.application.state === Qt.ApplicationActive
@@ -166,6 +170,7 @@ Rectangle {
             return
         }
         trackListDirty = false
+        currentTrackListed = false
         historyModel.clear()
         if (!appWindow || !appWindow.currentStation || !appWindow.currentStation.name) {
             return
@@ -174,6 +179,7 @@ Rectangle {
         for (var i = 0; i < history.length; i++) {
             historyModel.append(history[i])
         }
+        currentTrackListed = history.length > 0 && history[0].title === appWindow.currentTrackTitle
     }
 
     ListModel { id: historyModel }
@@ -181,6 +187,10 @@ Rectangle {
     Connections {
         target: appWindow ? appWindow : null
         ignoreUnknownSignals: true
+        // A new title is stored right after this (then compared again); after
+        // a reconnect the same title comes back without being stored
+        onCurrentTrackTitleChanged: playerBar.currentTrackListed = historyModel.count > 0
+            && historyModel.get(0).title === appWindow.currentTrackTitle
         onTrackHistoryUpdated: {
             playerBar.trackListDirty = true
             playerBar.refreshListsIfNeeded()
@@ -213,7 +223,8 @@ Rectangle {
     // Grows with the text (large system font): station name + title line
     // (same fonts as the labels in the bar), never below itemSizeLarge
     readonly property real collapsedHeight: Math.max(Theme.itemSizeLarge,
-        nameMetrics.height + Theme.fontSizeTiny + Theme.paddingSmall / 2 + 2 * Theme.paddingMedium)
+        nameMetrics.height + trackMetrics.height + 2 * Theme.paddingMedium)
+    FontMetrics { id: trackMetrics; font.pixelSize: Theme.fontSizeTiny }
     FontMetrics { id: nameMetrics; font.pixelSize: Theme.fontSizeSmall; font.bold: true }
 
     height: {
@@ -490,6 +501,7 @@ Rectangle {
                         clip: true
 
                         Label {
+                            textFormat: Text.PlainText
                             text: (appWindow && appWindow.currentStation && (appWindow.currentStation.name || appWindow.currentStation.stationuuid)) ? appWindow.currentStation.name : qsTr("No station selected")
                             width: parent.width
                             truncationMode: TruncationMode.Fade
@@ -501,24 +513,63 @@ Rectangle {
                         Item {
                             id: marqueeContainer
                             width: parent.width
-                            height: Theme.fontSizeTiny + Theme.paddingSmall / 2
+                            height: scrollingLabel.height
                             clip: true
 
-                            property string trackText: (appWindow && appWindow.currentTrackDisplay) ? appWindow.currentTrackDisplay : ((appWindow && appWindow.currentStation) ? (appWindow.currentStation.country || "") : "")
+                            readonly property string trackText: !appWindow ? ""
+                                : appWindow.currentTrackDisplay.length > 0
+                                  && !(playerBar.expanded && playerBar.currentTrackListed
+                                       && appWindow.currentCountry.length > 0)
+                                ? appWindow.currentTrackDisplay : appWindow.currentCountry
+
+                            readonly property bool tooLong: scrollingLabel.width > width
+                            // Paused while the app is in the background
+                            readonly property bool scrolls: tooLong && !!appWindow && appWindow.isPlaying
+                                && Qt.application.state === Qt.ApplicationActive
+
+                            // Every change starts again from the beginning. The
+                            // animation only takes over a new target when it is
+                            // started, and only once the widths are settled: a
+                            // long title after a short one ran to the right
+                            function restartScrolling() {
+                                bounceAnimation.stop()
+                                scrollingLabel.x = 0
+                                scrollTimer.restart()
+                            }
+                            onScrollsChanged: restartScrolling()
+                            onWidthChanged: restartScrolling()
+
+                            Timer {
+                                id: scrollTimer
+                                interval: 100
+                                onTriggered: if (marqueeContainer.scrolls) bounceAnimation.start()
+                            }
+
+                            // Not moving (paused, app in the background): from
+                            // the start, faded out at the edge
+                            Label {
+                                width: parent.width
+                                visible: marqueeContainer.tooLong && !bounceAnimation.running
+                                textFormat: Text.PlainText
+                                text: marqueeContainer.trackText
+                                color: Theme.secondaryColor
+                                font.pixelSize: Theme.fontSizeTiny
+                                truncationMode: TruncationMode.Fade
+                            }
 
                             Label {
                                 id: scrollingLabel
+                                visible: !marqueeContainer.tooLong || bounceAnimation.running
+                                textFormat: Text.PlainText
                                 text: marqueeContainer.trackText
                                 color: Theme.secondaryColor
                                 font.pixelSize: Theme.fontSizeTiny
                                 x: 0
 
-                                NumberAnimation on x {
+                                NumberAnimation {
                                     id: bounceAnimation
-                                    // Paused while the app is in the background
-                                    running: (appWindow && appWindow.isPlaying)
-                                             && Qt.application.state === Qt.ApplicationActive
-                                             && (scrollingLabel.width > marqueeContainer.width)
+                                    target: scrollingLabel
+                                    property: "x"
                                     from: 0
                                     to: -(scrollingLabel.width - marqueeContainer.width + Theme.paddingMedium)
                                     duration: Math.max(3000, (scrollingLabel.width * 30))
@@ -526,9 +577,8 @@ Rectangle {
                                     easing.type: Easing.InOutQuad
                                 }
 
-                                onTextChanged: {
-                                    x = 0
-                                }
+                                onTextChanged: marqueeContainer.restartScrolling()
+                                onWidthChanged: marqueeContainer.restartScrolling()
                             }
                         }
                     }
@@ -600,19 +650,7 @@ Rectangle {
 
                 onClicked: {
                     if (appWindow && appWindow.currentStation && appWindow.favoritesStore) {
-                        var stationToToggle = {
-                            name: appWindow.currentStation.name || "",
-                            url: appWindow.currentStation.url || appWindow.currentStation.url_resolved || "",
-                            stationuuid: appWindow.currentStation.stationuuid || "",
-                            favicon: appWindow.currentStation.favicon || "",
-                            country: appWindow.currentStation.country || "",
-                            codec: appWindow.currentStation.codec || "",
-                            bitrate: appWindow.currentStation.bitrate || 0,
-                            votes: appWindow.currentStation.votes || 0,
-                            homepage: appWindow.currentStation.homepage || ""
-                        };
-
-                        appWindow.favoritesStore.toggle(stationToToggle)
+                        appWindow.toggleCurrentFavorite()
                         playerBar.isCurrentFavorite = playerBar.checkIsFavorite()
                     }
                 }
@@ -629,14 +667,14 @@ Rectangle {
             IconButton {
                 id: playButton
                 anchors.verticalCenter: parent.verticalCenter
-                icon.source: (appWindow && appWindow.isPlaying) ? "image://theme/icon-l-pause" : "image://theme/icon-l-play"
+                icon.source: (appWindow && appWindow.playbackWanted) ? "image://theme/icon-l-pause" : "image://theme/icon-l-play"
                 icon.color: Theme.primaryColor
                 enabled: appWindow && appWindow.currentStation && (appWindow.currentStation.name || appWindow.currentStation.stationuuid)
                 opacity: enabled ? 1.0 : 0.4
 
                 onClicked: {
                     if (appWindow && typeof appWindow.togglePlayback === "function") {
-                        appWindow.togglePlayback()
+                        appWindow.togglePlayback("player bar")
                     }
                 }
             }

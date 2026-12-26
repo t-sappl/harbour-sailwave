@@ -57,7 +57,7 @@ Column {
             anchors.left: titleLabel.right
             anchors.leftMargin: Theme.paddingMedium
             anchors.right: section.clearable ? clearButton.left : arrow.left
-            anchors.rightMargin: section.clearable ? 0 : Theme.paddingSmall
+            anchors.rightMargin: section.clearable ? 0 : Theme.paddingMedium
             anchors.verticalCenter: parent.verticalCenter
             // Short values right-aligned; a value that does not fit starts at
             // the left and fades out at the end, so the first entries stay
@@ -80,14 +80,13 @@ Column {
             onClicked: section.clearClicked()
         }
 
-        // Same arrows as the other collapsible headers of the app
-        Image {
+        // Same handle as the other collapsible headers of the app
+        FoldChevron {
             id: arrow
             anchors.right: parent.right
-            anchors.rightMargin: Theme.horizontalPageMargin - Theme.paddingMedium
+            anchors.rightMargin: Theme.horizontalPageMargin
             anchors.verticalCenter: parent.verticalCenter
-            source: (section.expanded ? "image://theme/icon-m-down" : "image://theme/icon-m-right")
-                    + "?" + (headerItem.highlighted ? Theme.highlightColor : Theme.primaryColor)
+            collapsed: !section.expanded
         }
     }
 

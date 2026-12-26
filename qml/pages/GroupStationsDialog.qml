@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../RadioApi.js" as RadioApi
 import "../"
 
 // Choose the stations of a group at once (as the podcasts of a folder in
@@ -116,7 +117,7 @@ Dialog {
 
         delegate: TextSwitch {
             width: list.width
-            text: modelData.name
+            text: RadioApi.noMarkup(modelData.name)
             description: modelData.groupId > 0 && modelData.groupId !== page.groupId
                          ? qsTr("now in %1").arg(appWindow.favoritesStore.groupName(modelData.groupId)) : ""
             checked: page.isChecked(modelData)

@@ -254,6 +254,51 @@ function distanceKm(lat1, lon1, lat2, lon2) {
     return R * c;
 }
 
+// Popular tags of radio-browser.info that are no genres, apart from
+// countries, languages and country codes (see isGenreTag)
+var _otherTags = {
+    "radio": true, "estación": true, "estacion": true, "emisora": true, "station": true,
+    "fm": true, "am": true, "am/fm": true, "dab": true, "dab+": true, "webradio": true, "web radio": true,
+    "internet radio": true, "online radio": true, "radio hablada": true,
+    "entretenimiento": true, "entertainment": true, "music": true, "música": true, "musica": true,
+    "musik": true, "musique": true, "variety": true, "various": true, "full service": true,
+    "mainstream": true, "popular": true, "commercial": true, "moi merino": true, "npr": true,
+    "programas en vivo": true, "live": true, "hd": true, "free": true,
+    "usa": true, "us": true, "uk": true, "united states of america": true, "england": true, "scotland": true,
+    "méxico": true, "norteamérica": true, "latinoamérica": true, "latinoamerica": true, "américa": true,
+    "america": true, "europe": true, "europa": true, "africa": true, "asia": true, "oceania": true,
+    "brasil": true, "españa": true, "deutschland": true, "italia": true, "perú": true,
+    "california": true, "illinois": true, "mexico city": true, "ciudad de méxico": true,
+    "valle de méxico": true, "mex": true, "all india radio": true, "akashvani": true, "nrj": true, "misc": true,
+    "new york": true, "florida": true, "texas": true, "bayern": true, "berlin": true,
+    "london": true, "paris": true, "español": true, "castellano": true, "deutsch": true, "français": true,
+    "italiano": true, "português": true, "canadian": true
+};
+var _placeTags = null;
+
+// false for tags that name a country, region or language, or only say that it
+// is a radio station: not offered under "Popular genres"
+function isGenreTag(tag) {
+    var t = String(tag || "").toLowerCase();
+    if (_placeTags === null) {
+        _placeTags = {};
+        for (var i = 0; i < countries.length; i++) {
+            var c = countries[i];
+            _placeTags[c.name.toLowerCase()] = true;
+            _placeTags[String(c.de || "").toLowerCase()] = true;
+            for (var l = 0; l < c.languages.length; l++) {
+                // "latin" (Vatican) is a genre as a tag
+                if (c.languages[l] !== "Latin") {
+                    _placeTags[c.languages[l].toLowerCase()] = true;
+                }
+            }
+        }
+    }
+    // Two letters: country and state codes ("de", "mx", "ny", "tx")
+    return t.length > 2 && _otherTags[t] !== true && _placeTags[t] !== true
+            && !/^(north|south|east|west|central|rest|northern|southern|eastern|western)-/.test(t);
+}
+
 function languageMap() {
     var map = {};
     for (var i = 0; i < countries.length; i++) {

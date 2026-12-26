@@ -5,7 +5,7 @@
 Name:       harbour-sailwave-radio
 
 Summary:    Internet radio player for Sailfish OS
-Version:    1.2.1
+Version:    1.2.2
 Release:    1
 License:    GPL-3.0-or-later
 URL:        https://github.com/t-sappl/harbour-sailwave/
@@ -27,6 +27,7 @@ Requires:   qt5-qtdeclarative-import-multimedia
 Requires:   qml(Amber.Mpris)
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(Qt5Core)
+BuildRequires:  pkgconfig(Qt5DBus)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Multimedia)
@@ -42,7 +43,9 @@ Sailwave brings thousands of internet radio stations to Sailfish OS - from
 the community database radio-browser.info, in a native Silica interface:
 top stations matched to your listening, advanced search, favorites with
 groups, track history with album covers, sleep timer, lock screen controls,
-backups and optional WebDAV sync. No account, no tracking, no ads.
+backups and optional WebDAV sync. A stream that drops out or goes silent is
+opened anew. With Sailplay (wireless CarPlay) favorites and station history
+also appear on the car screen. No account, no tracking, no ads.
 
 %if 0%{?_chum}
 Title: Sailwave
@@ -58,6 +61,7 @@ PackageIcon: https://raw.githubusercontent.com/t-sappl/harbour-sailwave/main/ico
 Screenshots:
  - https://raw.githubusercontent.com/t-sappl/harbour-sailwave/main/screenshots/start-page.png
  - https://raw.githubusercontent.com/t-sappl/harbour-sailwave/main/screenshots/player.png
+ - https://raw.githubusercontent.com/t-sappl/harbour-sailwave/main/screenshots/station-info.png
  - https://raw.githubusercontent.com/t-sappl/harbour-sailwave/main/screenshots/track-history.png
  - https://raw.githubusercontent.com/t-sappl/harbour-sailwave/main/screenshots/advanced-search.png
  - https://raw.githubusercontent.com/t-sappl/harbour-sailwave/main/screenshots/settings.png
@@ -67,6 +71,8 @@ Screenshots:
 Links:
   Homepage: https://github.com/t-sappl/harbour-sailwave
   Bugtracker: https://github.com/t-sappl/harbour-sailwave/issues
+AIRating: V
+AINote: Developed by Thomas Sappl together with Claude (Anthropic) - analysis, design, code, reviews and tests.
 %endif
 
 %prep
@@ -92,6 +98,25 @@ desktop-file-install --delete-original \
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Fri Dec 25 2026 Thomas Sappl <thomas.sappl@gmail.com> - 1.2.2-1
+- Sailplay (wireless CarPlay for Sailfish OS): favorites,
+  station history and a search on the car screen.
+- Any resume, also after a phone call, joins the live stream again.
+- Reconnects open the stream anew, after 2, 4 and 6 seconds; a station
+  whose server closes the connection is reconnected.
+- A paused stream that fails no longer starts playing behind another player.
+- The sleep timer also works when it ends during a phone call.
+- WebDAV sync: changes made during a running upload are uploaded as well,
+  and a redirect to another address is reported.
+- A restore that cannot be saved is reported and never overwrites the
+  server file.
+- New layout of the station info, settings and backup pages; "Sync now" and
+  "Remove account".
+- Nextcloud sign-in works for installations in a subfolder.
+- Search and "Top stations for you" get the most popular matching stations.
+- Stations that report a stalled stream but play (e.g. ORF Oe3) are no
+  longer reconnected and stopped; a silent stream is opened anew.
+
 * Sat Nov 14 2026 Thomas Sappl <thomas.sappl@gmail.com> - 1.2.1-1
 - Resuming after a pause connects to the stream again: after several
   hours with many pauses the app could report playing without any sound

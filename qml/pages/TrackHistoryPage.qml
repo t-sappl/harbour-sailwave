@@ -11,7 +11,10 @@ Page {
     RemorsePopup { id: clearRemorse }
 
     property var rawHistory: []
+    // Only the user's own choices; all others follow defaultCollapsed, which is
+    // worked out anew with every rebuild (the first two stations expanded)
     property var collapsedStations: ({})
+    property var defaultCollapsed: ({})
     // collapsedStations is a plain JS object, so bindings do not notice when a
     // key changes. Bumping this counter makes them re-evaluate.
     property int collapseVersion: 0
@@ -23,7 +26,8 @@ Page {
 
     function isStationCollapsed(key) {
         if (collapseVersion < 0) return false
-        return filterText.length > 0 ? filterCollapsed[key] === true : collapsedStations[key] === true
+        if (filterText.length > 0) return filterCollapsed[key] === true
+        return collapsedStations[key] !== undefined ? collapsedStations[key] : defaultCollapsed[key] === true
     }
 
     // --- Search ---
@@ -94,10 +98,14 @@ Page {
         if (status === PageStatus.Active) {
             healStrictCheck()
         }
+        if (status === PageStatus.Inactive) {
+            leftTimer.restart()
+        }
         if (ringMember && status === PageStatus.Active) {
             appWindow.ringPageActivated(trackHistoryPage)
         }
         if (status === PageStatus.Activating) {
+            shownAt = Date.now()
             keepTop()
         }
         // Scroll while the page slides in, and once more when it is fully
@@ -224,38 +232,11 @@ Page {
         listView.contentY = Math.max(listView.originY, listView.contentY - Theme.paddingLarge)
     }
 
-    // A station started from this page moves to the very top, is expanded
-    // and shown (the list scrolls to the top). Only for a tap on a track:
-    // new titles arriving while the page is visible still do not re-sort the
-    // groups (applyHistoryChanges).
-    function moveStationToTop(key) {
-        var index = headerIndex(key)
-        if (index < 0 || !groups[key]) {
-            return
-        }
-        groupOrder = [key].concat(groupOrder.filter(function(k) { return k !== key }))
-
-        // Rows of this station: its header plus its visible tracks
-        var count = 1
-        while (index + count < mainListModel.count && !mainListModel.get(index + count).isHeader) {
-            count++
-        }
-        if (index > 0) {
-            mainListModel.move(index, 0, count)
-        }
-        if (isStationCollapsed(key)) {
-            if (filterText.length > 0) {
-                filterCollapsed[key] = false
-            } else {
-                collapsedStations[key] = false
-            }
-            collapseVersion++
-            var tracks = visibleTracks(key)
-            for (var t = 0; t < tracks.length; t++) {
-                mainListModel.insert(1 + t, trackRow(key, tracks[t]))
-            }
-        }
-        scrollToTop()
+    // The station that is playing (or paused): its header row is marked in
+    // place. Entries without an id are grouped by the station name.
+    function isCurrentStation(key) {
+        var st = appWindow.currentStation
+        return !!st && !!key && (key === st.stationuuid || key === st.name)
     }
 
     // A SilicaListView only creates the rows that are on screen. The former
@@ -373,6 +354,16 @@ Page {
 
                 onClicked: trackHistoryPage.toggleStation(model.stationKey)
 
+                // Light band as for the playing station on the start page
+                // (StationDelegate), without the air above the row
+                Rectangle {
+                    y: Theme.paddingLarge
+                    width: parent.width
+                    height: headerItem.contentHeight - Theme.paddingLarge
+                    visible: headerItem.visible && trackHistoryPage.isCurrentStation(model.stationKey)
+                    color: Theme.rgba(Theme.highlightBackgroundColor, 0.18)
+                }
+
                 menu: ContextMenu {
                     MenuItem {
                         text: qsTr("Play")
@@ -386,7 +377,7 @@ Page {
                                 url_resolved: pt.url_resolved || "",
                                 favicon: model.favicon || "",
                                 homepage: model.homepage || ""
-                            })
+                            }, "track history")
                         }
                     }
                     MenuItem {
@@ -453,6 +444,7 @@ Page {
                     Label {
                         id: stationTitle
                         // Display only: stationName stays the stored key
+                        textFormat: Text.PlainText
                         text: RadioApi.displayName(model.stationName) || qsTr("Unknown station")
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - stationIcon.width - collapsibleIcon.width - (parent.spacing * 2)
@@ -475,8 +467,12 @@ Page {
             ListItem {
                 id: trackItem
                 width: parent.width
+                // The height of a cover is always reserved while covers are
+                // looked up: they arrive after the row was laid out, and the
+                // list did not always follow (covers of two rows touched)
                 contentHeight: Math.max(Theme.itemSizeSmall, textColumn.height + 2 * Theme.paddingMedium,
-                                         trackContent.hasArt ? trackContent.artSize + 2 * Theme.paddingSmall : 0)
+                                         trackContent.hasArt || appWindow.appSettings.trackArtEnabled
+                                         ? trackContent.artSize + 2 * Theme.paddingSmall : 0)
                 visible: model.isHeader === false
 
                 menu: ContextMenu {
@@ -496,8 +492,8 @@ Page {
                 }
 
                 onClicked: {
-                    // Captured first: moving the rows recreates this delegate
-                    var stationKey = model.stationKey
+                    // The list stays as it is (no moving, no scrolling), only
+                    // the header of the station gets marked
                     appWindow.playStation({
                         stationuuid: model.stationuuid || "",
                         name: model.stationName || "",
@@ -505,8 +501,7 @@ Page {
                         url_resolved: model.url_resolved || "",
                         favicon: model.favicon || "",
                         homepage: model.homepage || ""
-                    })
-                    trackHistoryPage.moveStationToTop(stationKey)
+                    }, "track history")
                 }
 
                 // The text starts exactly under the station name (one edge for
@@ -563,6 +558,7 @@ Page {
                         Label {
                             id: titleLabel
                             width: parent.width
+                            textFormat: Text.PlainText
                             text: textColumn.parts.title || qsTr("Unknown track")
                             color: trackItem.highlighted ? Theme.highlightColor : Theme.primaryColor
                             font.pixelSize: Theme.fontSizeSmall
@@ -581,14 +577,12 @@ Page {
                             }
                         }
 
-                        Label {
+                        TrackDetails {
                             width: parent.width
-                            // "Artist · Genre · Time"
-                            text: TrackText.details(textColumn.parts.artist, model.genre,
-                                                    formatRelativeTime(model.timestamp))
+                            artist: textColumn.parts.artist
+                            genre: model.genre || ""
+                            when: formatRelativeTime(model.timestamp, trackHistoryPage.shownAt)
                             color: trackItem.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            truncationMode: TruncationMode.Fade
                         }
                     }
                 }
@@ -632,16 +626,63 @@ Page {
         loadHistory()
     }
 
-    // The history changes with every new song. While the page is not on
-    // screen, only remember that and rebuild the list when it is shown
-    // again (the page lives for the whole session as part of the ring).
+    // The history changes with every new song. While the page is visible,
+    // only what changed is applied; the stations are sorted again when the
+    // user has left the page. True: there is something left to do.
     property bool historyDirty: false
 
     readonly property bool onScreen: status === PageStatus.Active || status === PageStatus.Activating
 
+    // Station info or another page of its own lies on top of this one: coming
+    // back from it is not "opening" the page, everything stays in its place
+    function underSubPage() {
+        // From the top down; previousPage() fails while a page is closing
+        var covered = true
+        var found = pageStack.find(function(p) {
+            if (p === trackHistoryPage) {
+                return true
+            }
+            if (p.ringMember === true) {
+                covered = false
+            }
+            return false
+        })
+        return !!found && covered
+    }
+
+    // Sorted again and back to the top as long as nobody sees it: done when
+    // the page slides in, the list jumped. A moment later, because the page
+    // stack is also rebuilt around the visible page (that is not leaving it).
+    Timer {
+        id: leftTimer
+        interval: 100
+        onTriggered: {
+            if (trackHistoryPage.onScreen || trackHistoryPage.status !== PageStatus.Inactive
+                    || !trackHistoryPage.ringMember || trackHistoryPage.underSubPage()) {
+                return
+            }
+            if (trackHistoryPage.historyDirty) {
+                trackHistoryPage.loadHistory()
+                listView.forceLayout()
+            }
+            listView.userScrolled = false
+            trackHistoryPage.scrollToTop()
+        }
+    }
+
+    // Left through a page on top of it (e.g. "Find alternative")
+    Connections {
+        target: pageStack
+        onCurrentPageChanged: {
+            if (!trackHistoryPage.onScreen) {
+                leftTimer.restart()
+            }
+        }
+    }
+
     onOnScreenChanged: {
         if (onScreen && historyDirty) {
-            loadHistory()
+            applyHistoryChanges()
         }
     }
 
@@ -657,6 +698,7 @@ Page {
                 trackHistoryPage.applyHistoryChanges()
             } else {
                 trackHistoryPage.historyDirty = true
+                leftTimer.restart()
             }
         }
     }
@@ -668,13 +710,49 @@ Page {
         return url ? String(url).replace("600x600bb", "200x200bb") : ""
     }
 
+    // The station has gone from the list: opened or closed by hand does not
+    // count any more when it comes back
+    function forgetChoice(key) {
+        delete collapsedStations[key]
+        delete filterCollapsed[key]
+    }
+
+    // The same for a list that is loaded anew: stations that are missing now,
+    // or came back meanwhile (none of their former tracks is left)
+    function forgetGoneStations(old, fresh) {
+        var before = {}
+        for (var i = 0; i < old.length; i++) {
+            before[historyKey(old[i])] = true
+        }
+        var had = {}
+        for (var j = 0; j < old.length; j++) {
+            had[groupKeyOf(old[j])] = true
+        }
+        var present = {}
+        var kept = {}
+        for (var k = 0; k < fresh.length; k++) {
+            present[groupKeyOf(fresh[k])] = true
+            if (before[historyKey(fresh[k])]) {
+                kept[groupKeyOf(fresh[k])] = true
+            }
+        }
+        var keys = Object.keys(collapsedStations).concat(Object.keys(filterCollapsed))
+        for (var n = 0; n < keys.length; n++) {
+            if (!present[keys[n]] || (had[keys[n]] && !kept[keys[n]])) {
+                forgetChoice(keys[n])
+            }
+        }
+    }
+
     function loadHistory() {
         historyDirty = false
+        var old = rawHistory
         if (appWindow && appWindow.persistentState && typeof appWindow.persistentState.getTrackHistory === "function") {
             rawHistory = appWindow.persistentState.getTrackHistory(appWindow.appSettings.trackHistoryLimit)
         } else {
             rawHistory = []
         }
+        forgetGoneStations(old, rawHistory)
         rebuildModel()
     }
 
@@ -711,14 +789,15 @@ Page {
 
         groups = newGroups
         groupOrder = order
+        var defaults = {}
+        for (var d = 0; d < order.length; d++) {
+            defaults[order[d]] = d >= 2
+        }
+        defaultCollapsed = defaults
 
         mainListModel.clear()
         for (var g = 0; g < order.length; g++) {
             var k = order[g]
-            // Default: the first two stations expanded, the others collapsed
-            if (collapsedStations[k] === undefined) {
-                collapsedStations[k] = (g >= 2)
-            }
             var tracks = visibleTracks(k)
             // While searching, stations without a matching track are hidden
             if (filterText.length > 0 && tracks.length === 0) {
@@ -845,6 +924,7 @@ Page {
                     mainListModel.remove(index)
                 }
                 delete groups[key]
+                forgetChoice(key)
                 groupOrder = groupOrder.filter(function(k) { return k !== key })
             }
         }
@@ -876,7 +956,7 @@ Page {
             names[group.tracks[t].stationName || ""] = true
         }
         for (var n in names) {
-            appWindow.persistentState.deleteTrackHistoryOfStation(n)
+            appWindow.persistentState.deleteTrackHistoryOfStation(group.stationuuid, n)
         }
         // Rows of the group (header and tracks) from the end
         for (var i = mainListModel.count - 1; i >= 0; i--) {
@@ -886,6 +966,7 @@ Page {
         }
         rawHistory = rawHistory.filter(function(h) { return groupKeyOf(h) !== key })
         delete groups[key]
+        forgetChoice(key)
         groupOrder = groupOrder.filter(function(k) { return k !== key })
 
         _ownUpdate = true
@@ -898,10 +979,8 @@ Page {
     // timestamp) and changes only the affected rows: new titles go to the
     // top of their station's group, a new station gets a group at the very
     // top, found covers update their row, dropped entries are removed. The
-    // order of the groups stays as it is; it is sorted again the next time
-    // the page is opened (loadHistory). An emptied history is rebuilt.
-    // Exception: a station started from this page moves to the top right
-    // away (moveStationToTop).
+    // order of the groups stays as it is; it is sorted again when the page
+    // is left (leftTimer). An emptied history is rebuilt.
     function historyKey(h) {
         return (h.stationName || "") + "|" + h.timestamp
     }
@@ -920,6 +999,15 @@ Page {
         var freshByKey = {}
         for (var j = 0; j < fresh.length; j++) {
             freshByKey[historyKey(fresh[j])] = fresh[j]
+        }
+
+        // Older titles were added (merged from a backup): they belong between
+        // the others, not on top
+        for (var n = 0; n < fresh.length; n++) {
+            if (!oldByKey[historyKey(fresh[n])] && fresh[n].timestamp < rawHistory[0].timestamp) {
+                loadHistory()
+                return
+            }
         }
 
         sectionAnimating = true
@@ -944,6 +1032,16 @@ Page {
             }
         }
         rawHistory = fresh
+        // Stations in another order than shown: sorted again when the page
+        // is left
+        var order = []
+        for (var o = 0; o < fresh.length; o++) {
+            var orderKey = groupKeyOf(fresh[o])
+            if (order.indexOf(orderKey) === -1) {
+                order.push(orderKey)
+            }
+        }
+        historyDirty = order.join("\n") !== groupOrder.join("\n")
     }
 
     function groupKeyOf(h) {
@@ -963,7 +1061,8 @@ Page {
             }
             groupOrder.unshift(key)
             // The station that is playing right now: open
-            collapsedStations[key] = false
+            forgetChoice(key)
+            defaultCollapsed[key] = false
             collapseVersion++
             // While searching, only shown if the track matches
             if (trackMatches(h, groups[key].stationName)) {
@@ -1010,6 +1109,7 @@ Page {
                 mainListModel.remove(index)
             }
             delete groups[key]
+            forgetChoice(key)
             groupOrder = groupOrder.filter(function(k) { return k !== key })
         }
     }
@@ -1039,9 +1139,22 @@ Page {
         }
     }
 
-    function formatRelativeTime(ms) {
+    // "5 minutes ago" is measured from here: set when the page is opened and
+    // every minute while it is visible (the rows are built out of sight)
+    property double shownAt: Date.now()
+    // Already while the page is being dragged in (not yet Activating then)
+    onVisibleChanged: if (visible) shownAt = Date.now()
+    Timer {
+        interval: 60000
+        repeat: true
+        running: trackHistoryPage.status === PageStatus.Active && Qt.application.state === Qt.ApplicationActive
+        onRunningChanged: if (running) trackHistoryPage.shownAt = Date.now()
+        onTriggered: trackHistoryPage.shownAt = Date.now()
+    }
+
+    function formatRelativeTime(ms, now) {
         if (!ms) return ""
-        var diffSec = Math.floor((Date.now() - ms) / 1000)
+        var diffSec = Math.floor((now - ms) / 1000)
 
         if (diffSec < 60) {
             return qsTr("Just now")

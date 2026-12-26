@@ -108,6 +108,11 @@ bool SailplayBridge::start()
         emit playRequested(m_stations.value(key));
         m_provider->complete(invocation, QVariantMap{{QStringLiteral("started"), true}});
     });
+    // Signals as broadcasts, not addressed to the car's client name: the
+    // Sailjail D-Bus proxy drops addressed signals without an extra profile in
+    // /etc/sailjail/permissions (not possible in the Jolla Store), and the car
+    // screen would never get the lists. Option of the SDK (Sailplay PR 15).
+    m_provider->setBroadcastSignals(true);
     if (!m_provider->start()) {
         qWarning("Sailwave: Sailplay SDK objects not exported");
         delete m_provider;
@@ -130,12 +135,14 @@ void SailplayBridge::setHistory(const QVariantList &stations)
     changed();
 }
 
-void SailplayBridge::setPlayback(const QString &stationName, const QString &title, bool playing)
+void SailplayBridge::setPlayback(const QString &stationName, const QString &title, bool playing,
+                                 const QString &url)
 {
-    if (stationName == m_stationName && title == m_title && playing == m_playing) {
+    if (stationName == m_stationName && title == m_title && playing == m_playing && url == m_stationUrl) {
         return;
     }
     m_stationName = stationName;
+    m_stationUrl = url;
     m_title = title;
     m_playing = playing;
     publish();
@@ -259,8 +266,9 @@ QVariantMap SailplayBridge::query(const QVariantMap &parameters, bool search, QS
             const QVariantMap station = m_stations.value(
                 row.value(QStringLiteral("parameters")).toMap().value(QStringLiteral("key")).toString());
             const QString rowId = row.value(QStringLiteral("id")).toString();
-            const QString name = station.value(QStringLiteral("name")).toString().trimmed();
-            const QString playback = m_playing && !name.isEmpty() && name == m_stationName.trimmed()
+            // By address: different stations can have the same name
+            const QString url = station.value(QStringLiteral("url")).toString();
+            const QString playback = m_playing && !url.isEmpty() && url == m_stationUrl
                     ? QStringLiteral("playing") : QString();
             const QString logo = station.value(QStringLiteral("favicon")).toString().trimmed();
             // A logo address the car cannot use costs the logo, not the mark

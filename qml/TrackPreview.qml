@@ -58,16 +58,16 @@ Column {
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     // One line here (fixed row height), see TrackText.clean
+                    textFormat: Text.PlainText
                     text: TrackText.oneLine(parent.parent.parts.title)
                     color: Theme.primaryColor
                     font.pixelSize: Theme.fontSizeSmall
                 }
-                Label {
+                TrackDetails {
                     width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    text: TrackText.details(parent.parent.parts.artist, model.genre, preview.formatTime(model.timestamp))
-                    color: Theme.secondaryColor
-                    font.pixelSize: Theme.fontSizeExtraSmall
+                    artist: parent.parent.parts.artist
+                    genre: model.genre || ""
+                    when: appWindow.trackTimeText(model.timestamp)
                 }
             }
         }
@@ -105,11 +105,5 @@ Column {
             font.pixelSize: Theme.fontSizeSmall
             color: openItem.highlighted ? Theme.highlightColor : Theme.primaryColor
         }
-    }
-
-    function formatTime(ms) {
-        if (!ms) return ""
-        var d = new Date(ms)
-        return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2)
     }
 }

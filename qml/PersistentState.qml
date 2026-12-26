@@ -149,6 +149,12 @@ Item {
             } catch (e) {
                 // Column already exists - no problem
             }
+            // Tags, for the search on the car screen (Sailplay)
+            try {
+                tx.executeSql("ALTER TABLE station_history ADD COLUMN tags TEXT")
+            } catch (e) {
+                // Column already exists - no problem
+            }
             tx.executeSql(
                 "CREATE TABLE IF NOT EXISTS homepage_overrides(" +
                 "stationuuid TEXT PRIMARY KEY, homepage TEXT)"
@@ -367,11 +373,6 @@ Item {
         return { counts: counts, total: total }
     }
 
-    // Backwards-compatible wrapper in case it is still called somewhere
-    function setTrackArt(title, stationName, artUrl) {
-        setTrackDetails(title, stationName, artUrl, "")
-    }
-
     // Cover (and album name) already found for this title, possibly from
     // another station - saves another iTunes request.
     // Returns { artUrl, albumName }; both "" if nothing is known.
@@ -398,11 +399,6 @@ Item {
         return found
     }
 
-    // Backwards-compatible: only the cover URL
-    function getTrackArt(title) {
-        return getTrackDetails(title).artUrl
-    }
-
     // Delete a single entry (context menu in the track history)
     function deleteTrackHistoryItem(stationName, timestamp) {
         db().transaction(function(tx) {
@@ -413,10 +409,17 @@ Item {
         })
     }
 
-    // All entries of one station (context menu of a station in the track history)
-    function deleteTrackHistoryOfStation(stationName) {
+    // All entries of one station (context menu of a station in the track
+    // history). By name only for old entries without a station id: other
+    // stations can have the same name.
+    function deleteTrackHistoryOfStation(stationuuid, stationName) {
         db().transaction(function(tx) {
-            tx.executeSql("DELETE FROM track_history WHERE station_name = ?", [stationName || ""])
+            if (stationuuid) {
+                tx.executeSql("DELETE FROM track_history WHERE stationuuid = ?", [stationuuid])
+            } else {
+                tx.executeSql("DELETE FROM track_history WHERE station_name = ? AND COALESCE(stationuuid, '') = ''",
+                              [stationName || ""])
+            }
         })
     }
 
@@ -463,12 +466,15 @@ Item {
         db().transaction(function(tx) {
             tx.executeSql(
                 "INSERT OR REPLACE INTO station_history " +
-                "(url, name, url_resolved, country, codec, bitrate, stationuuid, favicon, homepage, countrycode, timestamp) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(url, name, url_resolved, country, codec, bitrate, stationuuid, favicon, homepage, countrycode, tags, timestamp) " +
+                // Played from a list without tags (track history, history
+                // rows): keep the tags stored before
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " +
+                "COALESCE(NULLIF(?, ''), (SELECT tags FROM station_history WHERE url = ?), ''), ?)",
                 [station.url, station.name, station.url_resolved || "",
                  station.country || "", station.codec || "", station.bitrate || 0,
                  station.stationuuid || "", station.favicon || "", station.homepage || "",
-                 station.countrycode || "", now]
+                 station.countrycode || "", station.tags || "", station.url, now]
             )
             // Keep the table small: only keep the last stationHistoryLimit entries
             tx.executeSql(
@@ -488,7 +494,10 @@ Item {
             })
         }
 
-    function getStationHistory(limit) {
+    // withTags: only for the car search. The pages get the rows without tags:
+    // these would change the start page rows, the recommendations and the
+    // suggested filters.
+    function getStationHistory(limit, withTags) {
         var list = []
         db().transaction(function(tx) {
             var result = tx.executeSql(
@@ -507,7 +516,8 @@ Item {
                     stationuuid: row.stationuuid || "",
                     favicon: row.favicon || "",
                     homepage: row.homepage || "",
-                    countrycode: row.countrycode || ""
+                    countrycode: row.countrycode || "",
+                    tags: withTags ? (row.tags || "") : ""
                 })
             }
         })
@@ -584,21 +594,6 @@ Item {
         return time
     }
 
-    function hasVoted(stationuuid) {
-        if (!stationuuid) {
-            return false
-        }
-        var found = false
-        db().transaction(function(tx) {
-            var result = tx.executeSql(
-                "SELECT 1 FROM voted_stations WHERE stationuuid = ?",
-                [stationuuid]
-            )
-            found = result.rows.length > 0
-        })
-        return found
-    }
-
     // --- Track history for a single station (matched by name, since the
     // track history does not carry a stationuuid) ---
 
@@ -654,8 +649,11 @@ Item {
         return added
     }
 
+    // The same title twice in a row (station started again during the song) is
+    // returned once, as on the track history page; so more rows are read
     function getTrackHistoryForStation(stationName, limit) {
         var list = []
+        var most = limit || 50
         if (!stationName) {
             return list
         }
@@ -665,10 +663,13 @@ Item {
                 "t.art_url, t.album_name, t.genre, t.itunes_artist, t.itunes_title, t.timestamp, " +
                 "COALESCE(NULLIF(t.homepage, ''), (SELECT s.homepage FROM station_history s WHERE s.stationuuid = t.stationuuid AND s.stationuuid != '' AND s.homepage != '' ORDER BY s.timestamp DESC LIMIT 1), '') AS homepage " +
                 "FROM track_history t WHERE t.station_name = ? ORDER BY t.timestamp DESC LIMIT ?",
-                [stationName, limit || 50]
+                [stationName, most * 4]
             )
-            for (var i = 0; i < result.rows.length; i++) {
+            for (var i = 0; i < result.rows.length && list.length < most; i++) {
                 var row = result.rows.item(i)
+                if (list.length > 0 && list[list.length - 1].title === row.title) {
+                    continue
+                }
                 list.push({
                     title: row.title,
                     stationName: row.station_name,

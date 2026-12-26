@@ -11,6 +11,7 @@
 #include <QTimer>
 
 static const int PollIntervalMs = 2000;
+static const int RequestTimeoutMs = 20 * 1000;
 static const qint64 TimeoutMs = 20 * 60 * 1000;
 
 NextcloudLogin::NextcloudLogin(QObject *parent)
@@ -46,6 +47,8 @@ void NextcloudLogin::start(const QString &server)
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
     m_reply = m_network->post(request, QByteArray());
     QNetworkReply *reply = m_reply;
+    // A request without an answer would stop the polling (e.g. network changed)
+    QTimer::singleShot(RequestTimeoutMs, reply, [reply]() { reply->abort(); });
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
         if (reply != m_reply) {
@@ -95,6 +98,8 @@ void NextcloudLogin::poll()
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
     m_reply = m_network->post(request, QByteArray("token=") + QUrl::toPercentEncoding(QString::fromUtf8(m_token)));
     QNetworkReply *reply = m_reply;
+    // A request without an answer would stop the polling (e.g. network changed)
+    QTimer::singleShot(RequestTimeoutMs, reply, [reply]() { reply->abort(); });
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
         if (reply != m_reply) {

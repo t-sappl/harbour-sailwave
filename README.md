@@ -16,7 +16,7 @@
   <img src="screenshots/settings.png" width="19%" alt="Settings">
 </p>
 
-More: [app cover](screenshots/cover.png) · [lock screen](screenshots/lock-screen.png) · [restoring a backup](screenshots/backup.png) · [landscape mode with favorite tiles](screenshots/landscape-tiles.png)
+More: [station info](screenshots/station-info.png) · [app cover](screenshots/cover.png) · [lock screen](screenshots/lock-screen.png) · [restoring a backup](screenshots/backup.png) · [landscape mode with favorite tiles](screenshots/landscape-tiles.png)
 
 ## Features
 
@@ -27,6 +27,8 @@ More: [app cover](screenshots/cover.png) · [lock screen](screenshots/lock-scree
 - **Track history** – grouped by station, searchable, with album covers, album and genre from the iTunes Search API (optional)
 - **Station info** – details, votes and clicks, homepage correction, similar stations (by tags, or by the genres a station plays)
 - **Landscape and car** – in landscape the player moves into a panel on the right with large previous/play/next buttons; optional favorite tiles with large station logos (always, or only in landscape)
+- **Car screen** – with [Sailplay](https://github.com/0312birdzhang/harbour-sailplay) (wireless CarPlay / Android Auto) the car lists your favorites (with groups) and station history, can search them and starts a station; so far tried in one car, with wireless CarPlay
+- **Keeps playing** – a stream that drops out, ends or goes silent is opened anew; after a phone call the radio joins the live stream again
 - **Player** – global player bar with sleep timer (fade out), app cover with actions (play/pause, next favorite in the same group), lock screen / MPRIS with cover art and next/previous favorite (also from a headset or car)
 - **Sailfish native** – Silica components, adaptive colors following the ambience, pulley menus, remorse countdowns for every delete action
 - **Languages** – English, German, French, Spanish
@@ -61,6 +63,7 @@ Sailwave has no account, no tracking and no ads, and the developer runs no serve
 - **iTunes Search API (Apple)** – if "Song details from iTunes" is enabled, the title and artist of the current song are sent to look up the cover, album and genre.
 - **ipapi.co / api.country.is** – to detect your home country from your IP address, unless you set it in the settings.
 - **Your WebDAV server** – only if you set one up (manual backups and optional automatic sync; for Nextcloud you can sign in in the browser, Login Flow v2, and the server hands the app its own app password). The password is kept encrypted in the system's secure storage (Sailfish Secrets), not in the app's database.
+- **Sailplay (car screen)** – no online service: Sailwave offers your favorites, station history and the current title on the phone's session D-Bus while it runs; Sailplay shows them in the car.
 
 Album covers and station logos are cached on the device; "Clear cache" in the settings removes them. Details: [`PRIVACY.md`](PRIVACY.md).
 
@@ -81,7 +84,6 @@ Notes:
 
 - [`TODO.md`](TODO.md) – roadmap and known issues
 - [`DESIGN.md`](DESIGN.md) – architecture, conventions and design decisions, including what was tried and rejected
-- [`TEST-PROTOCOL.md`](TEST-PROTOCOL.md) – manual test protocol on a real device
 
 ## Translations
 
